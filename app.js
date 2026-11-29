@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.10.0';
+const APP_VERSION = '7.10.3';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -4033,6 +4033,8 @@ function schedWin(p,view){
   return {s,n};
 }
 const sWd=w=>w===0?' sun':w===6?' sat':'';
+/* 이름 칸 폭 — 한글·한자·가나는 두 칸으로 셉니다 */
+const labSize = n => Math.max(4, Math.round([...String(n||'')].reduce((a,c)=>a+(/[ᄀ-ᇿ⺀-鿿가-힯＀-｠]/.test(c)?1.35:0.85),0))+1);
 /* 이 칸에서 시작하는 막대들 */
 function schedBarsAt(p,ri,ci,W,view){
   let h='';
@@ -4045,12 +4047,21 @@ function schedBarsAt(p,ri,ci,W,view){
     const s2=Math.max(0,s), e2=Math.min(W.n-1,e);
     if(s2!==ci) return;
     const w=e2-s2+1, col=SKMAP[t.kind]||SKMAP['시공'];
+    /* 이름은 같은 줄의 다음 일정 앞까지만 — 글자가 겹치지 않게 합니다 */
+    let lim=W.n;
+    (p.tasks||[]).forEach(x=>{
+      if(x.id===t.id||(x.row|0)!==ri) return;
+      const xa=dnum(x.start); if(!xa) return;
+      const xs=Math.round((xa-W.s)/DAY);
+      if(xs>s2 && xs<lim) lim=xs;
+    });
+    const lw=Math.max(1,Math.min(lim,W.n)-s2);
     const past=b<dnum(today());
     const tip=[t.name||'일정',taskDateText(t),t.worker||'',t.memo||''].filter(Boolean).join(' · ');
     h+=`<button class="bar${SEL_TASK===t.id?' on':''}${past?' done':''}" style="width:calc(${w*100}% + ${w-1}px);background:${col}" data-act="${view?'vTask':'selTask'}" data-id="${esc(t.id)}" title="${esc(tip)}"></button>`;
     h+= view
       ? (t.name&&VSEL_TASK===t.id?`<span class="lab vlab">${esc(t.name)}</span>`:'')
-      : `<input class="lab" value="${esc(t.name||'')}" data-slab="${esc(t.id)}" size="${Math.max(4,String(t.name||'').length)}" placeholder="업체" title="업체 이름을 적습니다">`;
+      : `<input class="lab${SEL_TASK===t.id?' on':''}" style="--bw:calc(${lw*100}% + ${lw-1}px)" value="${esc(t.name||'')}" data-slab="${esc(t.id)}" size="${labSize(t.name)}" placeholder="업체" title="${esc(t.name||'업체 이름을 적습니다')}">`;
   });
   return h;
 }
@@ -5446,7 +5457,7 @@ document.addEventListener('input',ev=>{
   }
   if(t.dataset?.slab!==undefined){                  // 막대 아래 업체 이름
     const p=curProj(); const tk=(p?.tasks||[]).find(x=>x.id===t.dataset.slab);
-    if(tk){ tk.name=t.value; t.size=Math.max(4,t.value.length); saveProj(p); }
+    if(tk){ tk.name=t.value; t.size=labSize(t.value); t.title=t.value||'업체 이름을 적습니다'; saveProj(p); }
     return;
   }
   const b=t.dataset?.bind; if(!b) return;
