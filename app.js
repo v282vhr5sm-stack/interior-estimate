@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.10.3';
+const APP_VERSION = '7.11.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -3928,7 +3928,7 @@ function renderProject(p){
       <div class="rowtools no-print">
         <button class="btn sm" data-act="schedRowAdd" data-ri="${rows.length-1}">+ 공정 줄 추가</button>
         ${SEL_ROW!=null&&rows[SEL_ROW]!==undefined?`<button class="btn ghost sm danger" data-act="schedRowDel" data-ri="${SEL_ROW}">✕ “${esc(rows[SEL_ROW]||'빈 줄')}” 줄 지우기</button>`:''}
-        <span class="small muted">빈 칸을 <b>옆으로 끌면</b> 일정이 생깁니다 · 막대 아래에 <b>업체 이름</b>을 적습니다 · 왼쪽 <b>번호를 끌면</b> 줄 순서가 바뀌고, 번호를 누르면 그 줄을 고릅니다 · 고른 일정은 <b>Del</b> 로 지웁니다</span>
+        <span class="small muted">빈 칸을 <b>누르거나 옆으로 끌어</b> 고른 뒤 <b>위에서 색을 누르면</b> 일정이 생깁니다 · 막대 아래에 <b>업체 이름</b>을 적습니다 · 왼쪽 <b>번호를 끌면</b> 줄 순서가 바뀌고, 번호를 누르면 그 줄을 고릅니다 · 고른 일정은 <b>Del</b> 로 지웁니다</span>
       </div>
       ${schedTaskPanel(p)}
       ${SEL_DAY?`<div class="panel-b" style="padding-top:0">${dayPanel((p.tasks||[]).filter(t=>onDay(t,SEL_DAY)).map(t=>({t,p})),SEL_DAY,{send:true})}</div>`:''}
@@ -3984,6 +3984,7 @@ const SKINDS=[{k:'실측',c:'#F5A623'},{k:'점검',c:'#F5E400'},{k:'발주',c:'#
 const SKMAP=Object.fromEntries(SKINDS.map(x=>[x.k,x.c]));
 let SKIND=ls.get('skind','시공'); if(!SKMAP[SKIND]) SKIND='시공';
 let SEL_ROW=null;                                 /* 번호를 눌러 고른 공정 줄 */
+let SNEW=null;                                    /* 골라 둔 빈 칸 — 색을 눌러야 일정이 생깁니다 {r,s,e} */
 /* 색 이름은 사장님이 고칠 수 있습니다 (바탕 이름은 그대로 두고 보이는 글자만 바꿉니다) */
 const kindLabel=k=>((S.company&&S.company.kinds&&S.company.kinds[k])||k);
 function kindPal(id,cur){
@@ -4080,7 +4081,7 @@ function schedTable(p,view){
     h+=`<tr${!view&&SEL_ROW===ri?' class="rowon"':''}><td class="no${!view&&SEL_ROW===ri?' on':''}"${view?'':` data-rno="${ri}" title="끌어서 줄 순서를 바꿉니다 · 누르면 이 줄을 고릅니다"`}>${num}</td><td class="nm">${view
       ? `<span class="nmv">${esc(nm||'')}</span>`
       : `<span class="nmwrap"><input id="srow-${ri}" value="${esc(nm||'')}" data-srow="${ri}" placeholder="공정 이름"></span>`}</td>`;
-    h+=D.map(x=>`<td class="cell${sWd(x.wd)}${x.key===SEL_DAY?' seld':''}" data-r="${ri}" data-c="${x.i}">${schedBarsAt(p,ri,x.i,W,view)}</td>`).join('');
+    h+=D.map(x=>`<td class="cell${sWd(x.wd)}${x.key===SEL_DAY?' seld':''}${!view&&SNEW&&SNEW.r===ri&&x.key>=SNEW.s&&x.key<=SNEW.e?' pick':''}" data-r="${ri}" data-c="${x.i}">${schedBarsAt(p,ri,x.i,W,view)}</td>`).join('');
     h+='</tr>';
   });
   return '<table class="sh">'+h+'</table>';
@@ -4089,9 +4090,11 @@ function schedTable(p,view){
 function schedTools(p){
   const W=schedWin(p);
   const sel=(p.tasks||[]).find(x=>x.id===SEL_TASK);
+  const nw=SNEW?`${(p.rows||[])[SNEW.r]||'공정'} · ${taskDateText({start:SNEW.s,end:SNEW.e})}`:'';
   return `<div class="panel-h sh-tools no-print">
-    <span class="small muted" style="font-weight:600">${sel?'이 일정 색':'새 일정 색'}</span>
-    <div class="pal">${kindPal('',sel?sel.kind:SKIND)}</div>
+    <span class="small${nw?' ask':' muted'}" style="font-weight:600">${nw?'↓ 색을 누르면 일정이 생깁니다':(sel?'이 일정 색':'새 일정 색')}</span>
+    <div class="pal${nw?' ask':''}">${kindPal('',nw?SKIND:(sel?sel.kind:SKIND))}</div>
+    ${nw?`<span class="badge">${esc(nw)}</span><button class="btn ghost sm" data-act="schedNewOff">취소</button>`:''}
     <span class="spacer"></span>
     <label class="row small" style="gap:5px">시작<input class="f sm" type="date" data-act-change="schedFrom" value="${dstr(W.s)}" style="width:auto"></label>
     <label class="row small" style="gap:5px">일수<input class="f sm" type="number" min="7" max="150" data-act-change="schedDays" value="${W.n}" style="width:70px"></label>
@@ -4187,7 +4190,10 @@ document.addEventListener('click',ev=>{
   if(!t.closest) return;
   if(t.closest('.sh')||t.closest('.sbar')||t.closest('.dayp')||t.closest('.sh-tools')||t.closest('.rowtools')
      ||t.closest('.modal')||t.closest('[data-act]')||t.closest('input')||t.closest('select')||t.closest('textarea')) return;
-  if(SEL_TASK||SEL_DAY||SEL_ROW!=null){ SEL_TASK=''; SEL_DAY=null; SEL_ROW=null; render(); }
+  if(SEL_TASK||SEL_DAY||SEL_ROW!=null||SNEW){ SEL_TASK=''; SEL_DAY=null; SEL_ROW=null; SNEW=null; render(); }
+});
+document.addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'&&SNEW&&!document.querySelector('.modal')){ SNEW=null; render(); }
 });
 /* 줄 순서 바꾸기 (번호 칸을 끌어서) */
 function moveRow(i,j){
@@ -4259,16 +4265,26 @@ function paintSDrag(){
   const s=Math.min(SDRAG.a,SDRAG.b), e=Math.max(SDRAG.a,SDRAG.b);
   for(let i=s;i<=e;i++) document.querySelector('.sh td.cell[data-r="'+SDRAG.r+'"][data-c="'+i+'"]')?.classList.add('drag');
 }
-function newBar(r,s,e){
+/* 빈 칸을 골라만 둡니다 — 색을 눌러야 일정이 생깁니다 */
+function markNew(r,s,e){
   const p=curProj(); if(!p) return;
   ensureRows(p); const W=schedWin(p);
   let a=Math.min(s,e), b=Math.max(s,e);
   /* 이미 일정이 있으면 덮어쓰지 않고 그 일정을 고릅니다 */
   const hit=barCover(p,r,a,W);
-  if(hit){ SEL_TASK=hit.id; SEL_DAY=null; SEL_ROW=null; render(); return; }
+  if(hit){ SNEW=null; SEL_TASK=hit.id; SEL_DAY=null; SEL_ROW=null; render(); return; }
   for(let i=a+1;i<=b;i++){ if(barCover(p,r,i,W)){ b=i-1; break; } }
-  const t={id:uid(),row:r,proc:'',kind:SKIND,name:'',start:dstr(W.s+a*DAY),end:dstr(W.s+b*DAY),worker:'',status:'예정',memo:''};
-  p.tasks=p.tasks||[]; p.tasks.push(t); SEL_TASK=t.id; SEL_DAY=null; SEL_ROW=null; saveProj(p); render();
+  const ds=dstr(W.s+a*DAY), de=dstr(W.s+b*DAY);
+  /* 같은 칸을 다시 누르면 고르기를 풉니다 */
+  if(SNEW && SNEW.r===r && SNEW.s===ds && SNEW.e===de){ SNEW=null; render(); return; }
+  SNEW={r,s:ds,e:de}; SEL_TASK=''; SEL_DAY=null; SEL_ROW=null; render();
+  setTimeout(()=>document.querySelector('.sh-tools .pal')?.scrollIntoView({block:'nearest'}),40);
+}
+/* 골라 둔 빈 칸에 그 색으로 일정을 만듭니다 */
+function newBar(kind){
+  const p=curProj(), d=SNEW; if(!p||!d) return;
+  const t={id:uid(),row:d.r,proc:'',kind,name:'',start:d.s,end:d.e,worker:'',status:'예정',memo:''};
+  p.tasks=p.tasks||[]; p.tasks.push(t); SNEW=null; SEL_TASK=t.id; SEL_DAY=null; SEL_ROW=null; saveProj(p); render();
   setTimeout(()=>{ const el=document.querySelector('.sh .lab[data-slab="'+t.id+'"]'); if(el){ el.focus(); el.select?.(); } },70);
 }
 document.addEventListener('pointerdown',ev=>{
@@ -4289,13 +4305,13 @@ document.addEventListener('pointerup',()=>{
   const d=SDRAG; SDRAG=null;
   document.querySelectorAll('.sh td.cell.drag').forEach(x=>x.classList.remove('drag'));
   SJUST=true; setTimeout(()=>{ SJUST=false; },400);
-  newBar(d.r,d.a,d.b);
+  markNew(d.r,d.a,d.b);
 });
-document.addEventListener('click',ev=>{                /* 손가락으로 한 번 누르면 하루 일정 */
+document.addEventListener('click',ev=>{                /* 한 번 누르면 그 칸을 골라 둡니다 */
   if(window.__viewerMode||SJUST||SDRAG) return;
   const td=ev.target.closest?.('.sh td.cell'); if(!td) return;
   if(ev.target.closest('.bar')||ev.target.closest('.lab')) return;
-  newBar(+td.dataset.r,+td.dataset.c,+td.dataset.c);
+  markNew(+td.dataset.r,+td.dataset.c,+td.dataset.c);
 });
 const DAYW=34;               // 하루 한 칸의 너비(px)
 /* 10월 20일(월) 처럼 읽기 쉬운 날짜 */
@@ -6074,8 +6090,10 @@ document.addEventListener('click',async ev=>{
     case 'schedKind': { const id=t.dataset.id||'', k=t.dataset.k;
       { const p=curProj(); const tk=(p?.tasks||[]).find(x=>x.id===(id||SEL_TASK));
         if(tk){ tk.kind=(tk.kind===k&&k!=='시공')?'시공':k; saveProj(p); render(); }
+        else if(SNEW){ SKIND=k; ls.set('skind',SKIND); newBar(k); }
         else { SKIND=(SKIND===k&&k!=='시공')?'시공':k; ls.set('skind',SKIND); render(); } }
       break; }
+    case 'schedNewOff': SNEW=null; render(); break;
     case 'sortTasks': { const p=curProj(); p.tasks.sort((a,b)=>String(a.start||'').localeCompare(String(b.start||''))); saveProj(p); render(); break; }
     case 'openSite': HUB_GALLERY=false; HOME_SEL=t.dataset.id; selectSite(t.dataset.id); VIEW='home'; ls.set('view',VIEW); render(); window.scrollTo(0,0); break;
     case 'saveTempTpl': { const p=e.processes[+t.dataset.pi];
@@ -6178,6 +6196,7 @@ document.addEventListener('click',async ev=>{
       render(); break; }
     case 'selTask': { const id=t.dataset.id||'';
       SEL_TASK = (!id||id===SEL_TASK) ? '' : id;
+      SNEW=null;
       if(SEL_TASK){ SEL_DAY=null; SEL_ROW=null; }
       const g=document.querySelector('.gantt'), p=curProj();
       if(g&&p){ const keep=g.querySelector('.gantt-scroll')?.scrollLeft||0;
@@ -6194,7 +6213,7 @@ document.addEventListener('click',async ev=>{
     case 'monDel': { const p=S.projects.get(t.dataset.pid)||curProj(); if(!p) break;
       const i=(p.tasks||[]).findIndex(x=>x.id===t.dataset.id); if(i<0) break;
       p.tasks.splice(i,1); MON_SEL=''; saveProj(p); render(); toast('일정을 지웠습니다'); break; }
-    case 'selDay': { const d=t.dataset.d||''; SEL_DAY = (!d||d===SEL_DAY) ? null : d; VSEL_TASK=''; SEL_TASK=''; SEL_ROW=null; MON_SEL='';
+    case 'selDay': { const d=t.dataset.d||''; SEL_DAY = (!d||d===SEL_DAY) ? null : d; VSEL_TASK=''; SEL_TASK=''; SEL_ROW=null; SNEW=null; MON_SEL='';
       if(window.__viewerMode) paintViewer(); else render();
       if(SEL_DAY) setTimeout(()=>document.querySelector('.dayp')?.scrollIntoView({block:'nearest',behavior:'smooth'}),60);
       break; }
