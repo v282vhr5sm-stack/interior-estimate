@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.9.9';
+const APP_VERSION = '7.10.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -3868,9 +3868,11 @@ async function archiveProject(p,thenDelete){
 }
 async function removePlan(p,fid){
   const f=(p.files||[]).find(x=>x.id===fid); if(!f) return;
-  if(!confirm(`“${f.name}”을(를) 지울까요?`)) return;
+  if(!await askConfirm({title:`이 사진을 지울까요?`,
+    lines:[f.name||'', '한 번 지우면 되돌릴 수 없습니다'].filter(Boolean),
+    ok:'네, 지웁니다',cancel:'아니요'})) return;
   try{ await sb?.storage.from('plans').remove([f.path]); }catch(e){ console.warn(e); }
-  p.files=p.files.filter(x=>x.id!==fid); saveProj(p); render();
+  p.files=p.files.filter(x=>x.id!==fid); saveProj(p); render(); toast('사진을 지웠습니다');
 }
 
 /* 일정 화면 */
@@ -4111,7 +4113,7 @@ function schedTaskPanel(p){
         <button class="btn sm" data-act="taskPhoto" data-ti="${ti}">📷 사진 올리기</button>
         <button class="btn sm" data-act="sendTask" data-tid="${esc(t.id)}">📨 보내기</button>
       </div>
-      ${shots.length?`<div class="sbox-r shots-row">${shots.map(f=>`<a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy"></a>`).join('')}
+      ${shots.length?`<div class="sbox-r shots-row">${shots.map(f=>`<span class="tshot"><a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy"></a><span class="tshot-x" data-act="delPlan" data-fid="${esc(f.id)}" role="button" title="이 사진을 지웁니다" aria-label="사진 지우기">✕</span></span>`).join('')}
         <span class="muted small">${fd?esc(folderTitle(p,fd))+' · ':''}${shots.length}장</span></div>`
         :'<p class="muted small" style="margin:0">사진 폴더를 고르거나 <b>📷 사진 올리기</b>로 넣으면 여기에 보입니다.</p>'}
     </div></div>`;
