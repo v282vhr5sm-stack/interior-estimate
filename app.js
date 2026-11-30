@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.11.1';
+const APP_VERSION = '7.12.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -1955,14 +1955,17 @@ function contractCalc(p){
   const sheets=quoteSheets(p).map(q=>({q,c:quoteCalc(q)}));
   return {sheets, total:sheets.reduce((a,x)=>a+x.c.total,0)};
 }
-/* 분석 기준 — 공정은 차수 합산, 공과잡비(단수 포함)는 따로 한 줄 */
+/* 분석 기준 — 본 견적은 공정별, 추가공사는 「추가공사」 한 줄, 공과잡비(단수 포함)는 따로 한 줄 */
 function analBase(p){
   const proc={}, order=[];
-  quoteSheets(p).forEach(q=>(q.rows||[]).forEach(r=>{
-    const n=String(r[0]||'').trim(); if(!n) return;
-    if(!(n in proc)){ proc[n]=0; order.push(n); }
-    proc[n]+=num(r[2]);
-  }));
+  const add=(n,v)=>{ if(!(n in proc)){ proc[n]=0; order.push(n); } proc[n]+=v; };
+  const sheets=quoteSheets(p);
+  (sheets[0]&&sheets[0].rows||[]).forEach(r=>{
+    const n=String(r[0]||'').trim(); if(!n) return; add(n,num(r[2]));
+  });
+  /* 추가공사 차수는 항목을 나누지 않고 전부 한 줄로 묶습니다 */
+  let ex=0; sheets.slice(1).forEach(q=>{ ex+=quoteCalc(q).sub; });
+  if(ex) add(EXTRA_ROW,ex);
   let misc=0, vat=0;
   quoteSheets(p).forEach(q=>{
     const c=quoteCalc(q);
@@ -2160,6 +2163,7 @@ function refreshQuote(){
 let ANAL_OPEN='', ANAL_ADD=false, PLAN_SPEND='';
 let ANAL_DRAFT={proc:'',date:'',who:'',amt:'',memo:''};
 const MISC_ROW='공과잡비';
+const EXTRA_ROW='추가공사';   /* 추가공사 차수를 묶어 담는 줄 */
 function analRows(p){
   const b=analBase(p), sp=p.spend||[];
   const rows=b.order.map(n=>({name:n, amt:b.proc[n]}));
@@ -2179,6 +2183,32 @@ function analCalc(p){
   const total=list.reduce((a,x)=>a+x.amt,0);
   const spent=sp.reduce((a,x)=>a+num(x.amt),0);
   return {list, sub:total, total, spent, margin:total-spent, rate:total?(total-spent)/total*100:0};
+}
+/* 칸 하나를 고쳤을 때 — 화면을 다시 그리지 않고 숫자만 바꿉니다 */
+function analRecalc(){
+  const p=curProj(); if(!p) return;
+  const c=analCalc(p), money=n=>(n<0?'−'+won(-n):won(n));
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+  const tone=(el,ok)=>{ if(el){ el.classList.toggle('good',!!ok); el.classList.toggle('bad',!ok); } };
+  set('an-spent',won(c.spent)); set('an-margin',money(c.margin)); set('an-rate',c.rate.toFixed(1)+'%');
+  tone(document.getElementById('an-margin')?.closest('.kbox'), c.margin>=0);
+  tone(document.getElementById('an-rate')?.closest('.kbox'), c.rate>=0);
+  document.querySelectorAll('.atbl tbody tr[data-arow]').forEach(tr=>{
+    const x=c.list.find(y=>y.name===tr.dataset.arow); if(!x) return;
+    const q=k=>tr.querySelector('[data-ac="'+k+'"]');
+    const minus=cell=>{ if(cell){ cell.classList.toggle('minus',x.left<0); cell.classList.toggle('plus',x.left>=0); } };
+    const sp=q('spent'); if(sp) sp.textContent = x.spent?won(x.spent):'—';
+    const lf=q('left'); if(lf){ lf.textContent = x.spent?money(x.left):'—'; minus(lf); }
+    const rt=q('rate'); if(rt){ rt.textContent = (x.spent&&x.amt)?x.rate.toFixed(0)+'%':'—'; minus(rt); }
+    const bar=q('bar');
+    if(bar){ const used=x.amt>0?Math.min(100,x.spent/x.amt*100):(x.spent?100:0);
+      bar.innerHTML = x.amt>0?`<span class="abar ${x.spent>x.amt?'over':''}"><i style="width:${used}%"></i></span>`:''; }
+    const n=q('n'); if(n) n.textContent = x.n||'—';
+  });
+  set('an-tspent',won(c.spent)); set('an-tmargin',money(c.margin));
+  set('an-trate',c.total?c.rate.toFixed(0)+'%':'—'); set('an-tn',(p.spend||[]).length);
+  ['an-tmargin','an-trate'].forEach(id=>{ const el=document.getElementById(id);
+    if(el){ el.classList.toggle('minus',c.margin<0); el.classList.toggle('plus',c.margin>=0); } });
 }
 /* 입금내역 — 받을 돈을 몇 차례로 나눠 받는 것 */
 function payPanel(p){
@@ -2237,9 +2267,9 @@ function renderAnalysis(){
         <button class="btn pri sm" data-act="spAdd">+ 나간 돈 적기</button></div>
       <div class="kpi">
         <div class="kbox"><div class="l">계약금액 (분석 기준)</div><div class="v">${won(c.total)}</div></div>
-        <div class="kbox"><div class="l">나간 돈</div><div class="v">${won(c.spent)}</div></div>
-        <div class="kbox ${c.margin>=0?'good':'bad'}"><div class="l">남은 돈 (마진)</div><div class="v">${money(c.margin)}</div></div>
-        <div class="kbox ${c.rate>=0?'good':'bad'}"><div class="l">마진율</div><div class="v">${c.rate.toFixed(1)}%</div></div>
+        <div class="kbox"><div class="l">나간 돈</div><div class="v" id="an-spent">${won(c.spent)}</div></div>
+        <div class="kbox ${c.margin>=0?'good':'bad'}"><div class="l">남은 돈 (마진)</div><div class="v" id="an-margin">${money(c.margin)}</div></div>
+        <div class="kbox ${c.rate>=0?'good':'bad'}"><div class="l">마진율</div><div class="v" id="an-rate">${c.rate.toFixed(1)}%</div></div>
       </div>
       ${ANAL_ADD?spForm(p,c.list):''}
       ${c.list.length?`<div style="overflow-x:auto"><table class="atbl">
@@ -2248,23 +2278,24 @@ function renderAnalysis(){
         <tbody>${c.list.map(x=>{
           const used=x.amt>0?Math.min(100,x.spent/x.amt*100):(x.spent?100:0);
           const op=ANAL_OPEN===x.name;
-          return `<tr class="${op?'open':''}"${x.own?' style="background:var(--surface2)"':''}>
+          return `<tr class="${op?'open':''}" data-arow="${esc(x.name)}"${x.own?' style="background:var(--surface2)"':''}>
             <td><span class="pname" data-act="spOpen" data-p="${esc(x.name)}">${esc(x.name)} ${op?'▾':'›'}</span></td>
             <td class="r"><b>${x.amt?money(x.amt):'—'}</b></td>
-            <td class="r">${x.spent?won(x.spent):'—'}</td>
-            <td class="r ${x.left<0?'minus':'plus'}">${x.spent?money(x.left):'—'}</td>
-            <td class="r ${x.left<0?'minus':'plus'}">${x.spent&&x.amt?x.rate.toFixed(0)+'%':'—'}</td>
-            <td>${x.amt>0?`<span class="abar ${x.spent>x.amt?'over':''}"><i style="width:${used}%"></i></span>`:''}</td>
-            <td class="r">${x.n||'—'}</td></tr>
+            <td class="r" data-ac="spent">${x.spent?won(x.spent):'—'}</td>
+            <td class="r ${x.left<0?'minus':'plus'}" data-ac="left">${x.spent?money(x.left):'—'}</td>
+            <td class="r ${x.left<0?'minus':'plus'}" data-ac="rate">${x.spent&&x.amt?x.rate.toFixed(0)+'%':'—'}</td>
+            <td data-ac="bar">${x.amt>0?`<span class="abar ${x.spent>x.amt?'over':''}"><i style="width:${used}%"></i></span>`:''}</td>
+            <td class="r" data-ac="n">${x.n||'—'}</td></tr>
             ${op?`<tr><td colspan="7" style="padding:0;background:var(--surface2)">${spList(p,x.name)}</td></tr>`:''}`;
         }).join('')}</tbody>
-        <tfoot><tr class="sum"><td class="l">합계</td><td class="r">${won(c.total)}</td><td class="r">${won(c.spent)}</td>
-          <td class="r ${c.margin<0?'minus':'plus'}">${money(c.margin)}</td>
-          <td class="r ${c.margin<0?'minus':'plus'}">${c.total?c.rate.toFixed(0)+'%':'—'}</td>
-          <td></td><td class="r">${(p.spend||[]).length}</td></tr></tfoot></table></div>`
+        <tfoot><tr class="sum"><td class="l">합계</td><td class="r">${won(c.total)}</td><td class="r" id="an-tspent">${won(c.spent)}</td>
+          <td class="r ${c.margin<0?'minus':'plus'}" id="an-tmargin">${money(c.margin)}</td>
+          <td class="r ${c.margin<0?'minus':'plus'}" id="an-trate">${c.total?c.rate.toFixed(0)+'%':'—'}</td>
+          <td></td><td class="r" id="an-tn">${(p.spend||[]).length}</td></tr></tfoot></table></div>`
       :`<div class="empty"><p>먼저 <b>견적</b> 화면의 <b>견적 만들기</b>에서 공정별 금액을 넣어주세요.</p>
         <div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" data-act="goQuote">견적 만들러 가기</button></div></div>`}
-      <p class="hint-line">공정 금액은 견적서에 적은 그대로이고, <b>본 견적 + 추가·감액을 합친</b> 금액입니다.
+      <p class="hint-line">적어 둔 <b>나간 돈</b>은 공정을 눌러 펼친 뒤 날짜 · 공정 · 업체 · 금액 · 메모를 <b>바로 고칠 수 있습니다</b>.
+        공정 금액은 <b>본 견적</b>에 적은 그대로이고, <b>추가공사</b>는 차수·항목을 나누지 않고 <b>한 줄로 묶었습니다</b>.
         <b>공과잡비</b>는 단수조정까지 더해 한 항목으로 잡았고, 거기에도 나간 돈을 적을 수 있습니다.
         부가세는 기본으로 뺍니다 — 나라에 내는 돈이라 마진이 아니기 때문입니다.</p>
     </section>
@@ -2292,16 +2323,18 @@ function spForm(p,rows){
 function spList(p,proc){
   const items=(p.spend||[]).filter(s=>s.proc===proc).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
   if(!items.length) return '<p class="muted small" style="margin:0;padding:11px">아직 나간 돈이 없습니다.</p>';
+  const opts=[...new Set([...analRows(p).map(r=>r.name),'기타',proc])];
   return `<ul class="spend">${items.map(s=>{
     const sh=spShots(p,s.id);
     return `<li>
-      <span class="d">${esc(String(s.date||'').slice(5).replace('-','/'))}</span>
-      <span class="w">${esc(s.who||'(업체 없음)')}</span>
+      <input class="f ed d" type="date" data-bind="spend:${esc(s.id)}:date" data-act-change="spEdit" value="${esc(s.date||'')}" title="결제일">
+      <select class="f ed g" data-act-change="spMove" data-id="${esc(s.id)}" title="다른 공정으로 옮깁니다">${opts.map(o=>`<option ${o===proc?'selected':''}>${esc(o)}</option>`).join('')}</select>
+      <input class="f ed w" data-bind="spend:${esc(s.id)}:who" value="${esc(s.who||'')}" placeholder="업체 · 내용" title="업체 · 내용">
       <span class="shots">${sh.map((f,i)=>isImg(f)
         ? `<a class="shot" href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy"></a>`
         : `<a class="shot" href="${esc(f.url)}" target="_blank" rel="noopener">파일</a>`).join('')}
         <button class="btn ghost sm" data-act="spShot" data-id="${esc(s.id)}" title="사진 · 영수증 붙이기">📷</button></span>
-      <span class="a">${won(num(s.amt))}원</span>
+      <input class="f ed a won" data-bind="spend:${esc(s.id)}:amt" data-money="1" data-act-change="spEdit" value="${won(num(s.amt))}" inputmode="numeric" title="금액(원)"><span class="u">원</span>
       <button class="btn ghost sm danger" data-act="spDel" data-id="${esc(s.id)}" title="이 줄 지우기">✕</button>
       <input class="f sm m" data-bind="spend:${esc(s.id)}:memo" value="${esc(s.memo||'')}" placeholder="메모">
     </li>`; }).join('')}</ul>`;
@@ -5516,7 +5549,8 @@ document.addEventListener('input',ev=>{
     if(rest[1]==='on'||rest[1]==='amt') qrRecalc();
     return; }
   else if(kind==='sp'){ ANAL_DRAFT[rest[0]]=val; return; }
-  else if(kind==='spend'){ const p=curProj(); const s=(p?.spend||[]).find(x=>x.id===rest[0]); if(!s) return; s[rest[1]]=val; saveProj(p); }
+  else if(kind==='spend'){ const p=curProj(); const s=(p?.spend||[]).find(x=>x.id===rest[0]); if(!s) return;
+    s[rest[1]] = rest[1]==='amt' ? num(val) : val; saveProj(p); }
   else if(kind==='q'){ const p=curProj(); if(!p) return; const q=sheetAt(p); q[rest[0]]=val; saveProj(p); refreshQuote(); }
   else if(kind==='pay'){ const p=curProj(); const x=(p?.pays||[]).find(y=>y.id===rest[0]); if(!x) return;
     x[rest[1]] = rest[1]==='amt' ? num(val) : val;
@@ -5676,6 +5710,10 @@ document.addEventListener('change',ev=>{
     (p.folders||[]).forEach(x=>{ if(x.taskId===tid) x.taskId=''; });
     const fd=folderOf(p,t.value); if(fd) fd.taskId=tid;
     saveProj(p); render(); return; }
+  if(a==='spEdit'){ analRecalc(); return; }
+  if(a==='spMove'){ const p=curProj(); const sp=(p?.spend||[]).find(x=>x.id===t.dataset.id); if(!sp) return;
+    if(!t.value||t.value===sp.proc) return;
+    sp.proc=t.value; saveProj(p); ANAL_OPEN=t.value; render(); toast('“'+t.value+'”(으)로 옮겼습니다'); return; }
   if(a==='analVatBox'){ const p=curProj(); if(p){ p.analVat=t.checked; saveProj(p); render(); } return; }
   if(a==='qPickSel'){ QPICK_ID=t.value; return; }
   if(a==='schedFrom'){ const p=curProj(); if(p&&t.value){ p.schedStart=t.value; saveProj(p); render(); } return; }
