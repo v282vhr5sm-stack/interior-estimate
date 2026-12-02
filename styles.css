@@ -739,8 +739,8 @@ button.g-bar{padding:0;font:inherit;cursor:pointer;text-align:left;-webkit-appea
 .qout{font-variant-numeric:tabular-nums;font-weight:700;padding-right:7px;white-space:nowrap}
 .qtbl tr.qsub td{background:var(--surface2);font-weight:700}
 /* 빠지는 공사(마이너스) 줄 — 공정·내용·금액에 노란 형광펜, 금액은 빨간색 */
-.qtbl tr.neg td:nth-child(n+2):nth-child(-n+4){background-image:linear-gradient(transparent 27%,rgba(255,226,60,.45) 27%,rgba(255,226,60,.45) 76%,transparent 76%)}
-.qtbl tr.svc td:nth-child(n+2):nth-child(-n+4){background-image:linear-gradient(transparent 27%,rgba(126,206,250,.45) 27%,rgba(126,206,250,.45) 76%,transparent 76%)}
+.qtbl tr.neg td:nth-child(n+2):nth-child(-n+4){background-image:linear-gradient(transparent 27%,rgba(255,226,60,.26) 27%,rgba(255,226,60,.26) 76%,transparent 76%)}
+.qtbl tr.svc td:nth-child(n+2):nth-child(-n+4){background-image:linear-gradient(transparent 27%,rgba(126,206,250,.26) 27%,rgba(126,206,250,.26) 76%,transparent 76%)}
 .qtbl tr.neg input:focus,.qtbl tr.svc input:focus{background-color:transparent}
 .qtbl tr.neg input.won{color:var(--bad);font-weight:800}
 .qtbl tr.neg .qno{color:var(--bad)}

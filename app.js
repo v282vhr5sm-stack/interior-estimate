@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.14.0';
+const APP_VERSION = '7.14.1';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -1839,8 +1839,8 @@ const DOC_CSS = `
 #doc .d-foot{margin-top:28px;text-align:center;color:var(--d-mut);font-size:11px}
 /* 빠지는 공사(마이너스) — 노란 형광펜 줄 · 금액은 빨간색 */
 #doc tr.neg td+td,#doc tr.svc td+td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-#doc tr.neg td+td{background-image:linear-gradient(transparent 28%,rgba(255,226,60,.5) 28%,rgba(255,226,60,.5) 76%,transparent 76%)}
-#doc tr.svc td+td{background-image:linear-gradient(transparent 28%,rgba(126,206,250,.5) 28%,rgba(126,206,250,.5) 76%,transparent 76%)}
+#doc tr.neg td+td{background-image:linear-gradient(transparent 28%,rgba(255,226,60,.3) 28%,rgba(255,226,60,.3) 76%,transparent 76%)}
+#doc tr.svc td+td{background-image:linear-gradient(transparent 28%,rgba(126,206,250,.3) 28%,rgba(126,206,250,.3) 76%,transparent 76%)}
 #doc tr.neg td.r{color:#C0392B;font-weight:700}
 #doc.ct{font-size:var(--ct-fs,12px);line-height:1.5}
 #doc.ct h1{font-size:2.25em;letter-spacing:.32em;padding-left:.32em;margin:0 0 1.4em}
