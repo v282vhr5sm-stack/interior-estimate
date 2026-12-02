@@ -717,12 +717,33 @@ button.g-bar{padding:0;font:inherit;cursor:pointer;text-align:left;-webkit-appea
 .qtbl input:hover{border-color:var(--line2)}
 .qtbl input:focus,.qtbl select:focus{outline:0;border-color:var(--accent);background:var(--surface)}
 .qtbl input.won{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-.qtbl .qno{width:30px;color:var(--muted);font-size:12px;text-align:center;font-weight:700;user-select:none}
+.qtbl .qno{width:46px;color:var(--muted);font-size:12px;text-align:center;font-weight:700;user-select:none}
+/* 번호 칸을 잡고 끌면 줄 순서가 바뀝니다 */
+.qtbl td.qno[data-qdrag]{cursor:grab;touch-action:none;white-space:nowrap}
+.qtbl td.qno[data-qdrag]:active{cursor:grabbing}
+.qtbl .qgrip{color:var(--line);margin-right:3px;font-size:13px}
+.qtbl tr:hover .qgrip{color:var(--muted)}
+.qtbl tr.qdrag td{background:var(--accent-weak);border-bottom-color:var(--accent)}
+/* 공정 이름 칸이 찌그러지지 않게 */
+.qtbl td:nth-child(2) input{min-width:64px}
+@media(max-width:700px){
+  .qtbl .qno{width:34px}
+  .qtbl td.qno[data-qdrag]{font-size:0}                 /* 폰에서는 번호 대신 손잡이만 */
+  .qtbl td.qno[data-qdrag] .qgrip{font-size:15px;margin:0}
+  .qtbl input,.qtbl select{padding:7px 5px}
+  .qtbl input.won{min-width:92px}
+}
 .qx{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;padding:4px 6px;border-radius:6px;opacity:.45}
 .qtbl tr:hover .qx{opacity:1}
 .qx:hover{color:#A23B2C;background:var(--surface2)}
 .qout{font-variant-numeric:tabular-nums;font-weight:700;padding-right:7px;white-space:nowrap}
 .qtbl tr.qsub td{background:var(--surface2);font-weight:700}
+/* 빠지는 공사(마이너스) 줄 — 공정·내용·금액에 노란 형광펜, 금액은 빨간색 */
+.qtbl tr.neg td:nth-child(n+2):nth-child(-n+4){background-image:linear-gradient(transparent 27%,rgba(255,226,60,.45) 27%,rgba(255,226,60,.45) 76%,transparent 76%)}
+.qtbl tr.svc td:nth-child(n+2):nth-child(-n+4){background-image:linear-gradient(transparent 27%,rgba(126,206,250,.45) 27%,rgba(126,206,250,.45) 76%,transparent 76%)}
+.qtbl tr.neg input:focus,.qtbl tr.svc input:focus{background-color:transparent}
+.qtbl tr.neg input.won{color:var(--bad);font-weight:800}
+.qtbl tr.neg .qno{color:var(--bad)}
 .qsum{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:11px 14px;border-top:1px solid var(--line2);background:var(--surface2)}
 .qsum .big{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
 .qpaste{border-top:1px solid var(--line2);background:var(--surface2)}

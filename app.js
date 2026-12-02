@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.12.0';
+const APP_VERSION = '7.14.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -1837,6 +1837,11 @@ const DOC_CSS = `
 #doc .d-sign{display:flex;justify-content:space-between;gap:20px;margin-top:30px;font-size:12px;flex-wrap:wrap}
 #doc .d-sign .s{flex:1;min-width:200px;border-top:1px solid var(--d-ink);padding-top:6px}
 #doc .d-foot{margin-top:28px;text-align:center;color:var(--d-mut);font-size:11px}
+/* 빠지는 공사(마이너스) — 노란 형광펜 줄 · 금액은 빨간색 */
+#doc tr.neg td+td,#doc tr.svc td+td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#doc tr.neg td+td{background-image:linear-gradient(transparent 28%,rgba(255,226,60,.5) 28%,rgba(255,226,60,.5) 76%,transparent 76%)}
+#doc tr.svc td+td{background-image:linear-gradient(transparent 28%,rgba(126,206,250,.5) 28%,rgba(126,206,250,.5) 76%,transparent 76%)}
+#doc tr.neg td.r{color:#C0392B;font-weight:700}
 #doc.ct{font-size:var(--ct-fs,12px);line-height:1.5}
 #doc.ct h1{font-size:2.25em;letter-spacing:.32em;padding-left:.32em;margin:0 0 1.4em}
 #doc.ct .ct-sub{font-weight:700;font-size:1.13em;margin:0 0 .45em}
@@ -2008,6 +2013,8 @@ function quoteCalc(q){
   return {sub,lines,total:run};
 }
 const quoteTotal=p=>p&&p.quote?quoteCalc(p.quote).total:0;
+/* 줄 표시 — 공정에 「서비스」가 들어가면 하늘색, 금액이 마이너스면 노란색 */
+const rowMark = r => /서비스/.test(String((r&&r[0])||'')) ? 'svc' : (num(r&&r[2])<0 ? 'neg' : '');
 function quoteExp(q){ const d=new Date((q.date||today())+'T00:00:00'); d.setDate(d.getDate()+num(q.validDays)); return isNaN(d)?'':krDate(dstr(d)); }
 
 function renderQuote(p){
@@ -2055,15 +2062,16 @@ function renderQuote(p){
         <div class="eyebrow" style="margin-top:0">공정별 금액</div>
         <table class="qtbl"><thead><tr>
           <th class="qno">No</th><th>공정</th><th style="width:30%">주요 내용 · 비고</th><th class="r" style="width:150px">금액(원)</th><th style="width:34px"></th>
-        </tr></thead><tbody>${q.rows.map((r,i)=>`<tr>
-          <td class="qno">${i+1}</td>
+        </tr></thead><tbody>${q.rows.map((r,i)=>`<tr${rowMark(r)?' class="'+rowMark(r)+'"':''}>
+          <td class="qno" data-qdrag="${i}" title="끌어서 순서를 바꿉니다"><span class="qgrip">⠿</span>${i+1}</td>
           <td><input value="${esc(r[0]||'')}" data-bind="qrow:${i}:0" placeholder="공정 이름"></td>
           <td><input value="${esc(r[1]||'')}" data-bind="qrow:${i}:1" placeholder="비고"></td>
           <td><input class="won" value="${won(num(r[2]))}" data-bind="qrow:${i}:2" data-money="1" inputmode="numeric"></td>
           <td><button class="qx" data-act="qDel" data-i="${i}" title="이 줄 지우기">✕</button></td>
         </tr>`).join('')}</tbody>
         <tfoot><tr class="qsub"><td></td><td colspan="2">공정 소계</td><td class="r qout" id="qSub">${won(c.sub)}</td><td></td></tr></tfoot></table>
-        <div class="row" style="margin-top:8px"><button class="btn sm" data-act="qAdd">+ 공정 줄 추가</button></div>
+        <div class="row" style="margin-top:8px"><button class="btn sm" data-act="qAdd">+ 공정 줄 추가</button>
+          <span class="muted small">왼쪽 <b>번호를 끌면</b> 줄 순서가 바뀝니다</span></div>
 
         <div class="eyebrow">공정 소계 아래에 붙는 항목 <span style="font-weight:500">— 이름 · 기준 · 값 모두 고칠 수 있습니다</span></div>
         <table class="qtbl"><thead><tr>
@@ -2133,7 +2141,9 @@ function quoteDocHTML(p,q){
 
     <h2 class="d-sec">공정별 금액</h2>
     <table><thead><tr><th style="width:36px" class="c">No</th><th>공정</th><th>주요 내용</th><th class="r" style="width:130px">금액(원)</th></tr></thead>
-      <tbody>${q.rows.filter(r=>r[0]||num(r[2])).map((r,i)=>`<tr><td class="c">${i+1}</td><td><b>${esc(r[0]||'')}</b></td><td>${esc(r[1]||'—')}</td><td class="r">${num(r[2])<0?'−'+won(-num(r[2])):won(num(r[2]))}</td></tr>`).join('')}</tbody>
+      <tbody>${q.rows.filter(r=>r[0]||num(r[2])).map((r,i)=>{ const v=num(r[2]), m=rowMark(r);
+        return `<tr${m?' class="'+m+'"':''}><td class="c">${i+1}</td><td><b>${esc(r[0]||'')}</b></td><td>${esc(r[1]||'—')}</td>
+          <td class="r">${v<0?'−'+won(-v):won(v)}</td></tr>`; }).join('')}</tbody>
       <tfoot>
         <tr><td colspan="3" class="r">공정 소계</td><td class="r">${c.sub<0?'−'+won(-c.sub):won(c.sub)}</td></tr>
         ${c.lines.filter(l=>l.name||l.amt).map(l=>`<tr><td colspan="3" class="r">${esc(l.name||'')}</td><td class="r">${l.amt<0?'−'+won(-l.amt):won(l.amt||0)}</td></tr>`).join('')}
@@ -2147,6 +2157,36 @@ function quoteDocHTML(p,q){
       : '본 견적서의 유효기간은 '+exp+'까지입니다. 본 견적서는 '+dt+' 기준이며 자재 단가 변동 및 현장 실측에 따라 조정될 수 있습니다.'}</div>
   </article>`;
 }
+/* 공정 줄 끌어서 순서 바꾸기 — 번호 칸을 잡고 끕니다 */
+let QDRAG=null;
+document.addEventListener('pointerdown',ev=>{
+  const h=ev.target.closest?.('.qtbl td.qno[data-qdrag]'); if(!h) return;
+  const tr=h.closest('tr'), tb=tr&&tr.parentElement; if(!tb||tb.children.length<2) return;
+  ev.preventDefault();
+  QDRAG={tr,tb,id:ev.pointerId};
+  tr.classList.add('qdrag');
+  try{ h.setPointerCapture(ev.pointerId); }catch(e){}
+},{passive:false});
+document.addEventListener('pointermove',ev=>{
+  if(!QDRAG||ev.pointerId!==QDRAG.id) return;
+  const el=document.elementFromPoint(ev.clientX,ev.clientY);
+  const over=el&&el.closest&&el.closest('tr');
+  if(!over||over===QDRAG.tr||over.parentElement!==QDRAG.tb) return;
+  const r=over.getBoundingClientRect();
+  QDRAG.tb.insertBefore(QDRAG.tr, (ev.clientY>r.top+r.height/2)?over.nextSibling:over);
+});
+function qDragEnd(){
+  if(!QDRAG) return;
+  const {tr,tb}=QDRAG; QDRAG=null; tr.classList.remove('qdrag');
+  const p=curProj(); if(!p) return; const q=sheetAt(p);
+  const order=[...tb.children].map(x=>+(x.querySelector('[data-qdrag]')?.dataset.qdrag ?? NaN));
+  if(order.length!==(q.rows||[]).length || order.some(i=>!Number.isInteger(i))){ render(); return; }
+  if(order.every((v,i)=>v===i)) return;                 /* 안 움직였으면 그대로 둡니다 */
+  q.rows=order.map(i=>q.rows[i]);
+  saveProj(p); render(); toast('줄 순서를 바꿨습니다');
+}
+document.addEventListener('pointerup',qDragEnd);
+document.addEventListener('pointercancel',qDragEnd);
 /* 숫자만 다시 셈합니다 (글 쓰던 자리를 지킵니다) */
 function refreshQuote(){
   const p=curProj(); if(!p||!p.quote) return;
@@ -5559,6 +5599,9 @@ document.addEventListener('input',ev=>{
   else if(kind==='qrow'){ const p=curProj(); if(!p) return; const q=sheetAt(p); const i=+rest[0], f=+rest[1];
     if(!q.rows[i]) return;
     q.rows[i][f] = f===2 ? num(val) : val;
+    /* 적는 즉시 그 줄에 형광펜 표시를 답니다 */
+    const tr=t.closest('tr');
+    if(tr){ const m=rowMark(q.rows[i]); tr.classList.toggle('svc',m==='svc'); tr.classList.toggle('neg',m==='neg'); }
     saveProj(p); refreshQuote(); }
   else if(kind==='qex'){ const p=curProj(); if(!p) return; const q=sheetAt(p); const x=q.extras[+rest[0]]; if(!x) return;
     x[rest[1]] = rest[1]==='v' ? num(val) : val;
