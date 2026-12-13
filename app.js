@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.18.0';
+const APP_VERSION = '7.19.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -2090,14 +2090,17 @@ function renderQuote(p){
         </tr></thead><tbody>${QROWS.main.map(([r,i],k)=>qRowHTML(r,i,k)).join('')}</tbody>
         <tfoot><tr class="qsub"><td></td><td colspan="2">공정 소계</td><td class="r qout" id="qSub">${won(c.sub)}</td><td></td></tr></tfoot></table>
         <div class="row" style="margin-top:8px"><button class="btn sm" data-act="qAdd">+ 공정 줄 추가</button>
-          <button class="btn sm" data-act="qAddSvc" title="합계에 안 들어가는 무상 항목입니다">+ 서비스 줄 추가</button>
           <span class="muted small">왼쪽 <b>번호를 끌면</b> 줄 순서가 바뀝니다</span></div>
 
-        ${QROWS.svc.length?`<div class="eyebrow">서비스 항목 (무상) <span style="font-weight:500">— 이름은 아무렇게나 적으셔도 됩니다 · 견적서 맨 아래에 따로 나가고 합계에는 안 들어갑니다</span></div>
-        <table class="qtbl qsvctbl"><thead><tr>
-          <th class="qno">No</th><th>공정</th><th style="width:30%">주요 내용 · 비고</th><th class="r" style="width:150px">금액(원)</th><th style="width:34px"></th>
-        </tr></thead><tbody>${QROWS.svc.map(([r,i],k)=>qRowHTML(r,i,k)).join('')}</tbody>
-        <tfoot><tr class="qsvc"><td></td><td colspan="2">서비스 금액 합계</td><td class="r qout" id="qSvc">${won(c.svc)}</td><td></td></tr></tfoot></table>`:''}
+        <div class="svc-sec">
+          <div class="eyebrow" style="margin-top:0">서비스 항목 (무상) <span style="font-weight:500">— 공정과 따로입니다 · 견적서 맨 아래에 나가고 합계에는 안 들어갑니다</span></div>
+          ${QROWS.svc.length?`<table class="qtbl qsvctbl"><thead><tr>
+            <th class="qno">No</th><th>항목</th><th style="width:30%">주요 내용 · 비고</th><th class="r" style="width:150px">금액(원)</th><th style="width:34px"></th>
+          </tr></thead><tbody>${QROWS.svc.map(([r,i],k)=>qRowHTML(r,i,k)).join('')}</tbody>
+          <tfoot><tr class="qsvc"><td></td><td colspan="2">서비스 금액 합계</td><td class="r qout" id="qSvc">${won(c.svc)}</td><td></td></tr></tfoot></table>`
+            :`<p class="muted small" style="margin:0">서비스로 해 드리는 항목이 있으면 아래 버튼으로 넣으세요. 이름은 아무렇게나 적으셔도 됩니다.</p>`}
+          <div class="row" style="margin-top:8px"><button class="btn sm" data-act="qAddSvc" title="합계에 안 들어가는 무상 항목입니다">+ 서비스 줄 추가</button></div>
+        </div>
 
         <div class="eyebrow">공정 소계 아래에 붙는 항목 <span style="font-weight:500">— 이름 · 기준 · 값 모두 고칠 수 있습니다</span></div>
         <table class="qtbl"><thead><tr>

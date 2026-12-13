@@ -879,3 +879,10 @@ button.g-bar{padding:0;font:inherit;cursor:pointer;text-align:left;-webkit-appea
 .fp-sw{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--muted);line-height:1.5;padding:0 2px}
 .fp-sw b{color:var(--text);font-weight:700}
 .fp-sw>input{margin-top:2px;flex:none}
+
+/* 서비스 칸 — 공정 표와 아예 떨어진 아래 칸 */
+.svc-sec{margin:16px 0 0;padding:12px;border:1px solid var(--line2);border-radius:12px;background:var(--surface2)}
+.svc-sec .qtbl{margin:0}
+.svc-sec .qtbl th{background:transparent}
+.svc-sec .qtbl tr.qsvc td{background:transparent;border-top:1px solid var(--line2)}
+.svc-sec .qtbl input:focus,.svc-sec .qtbl select:focus{background:var(--surface)}
