@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.19.0';
+const APP_VERSION = '7.20.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -1821,6 +1821,8 @@ const DOC_CSS = `
 #doc th{background:var(--d-soft);font-weight:600;padding:7px 8px;border-top:1px solid var(--d-line);border-bottom:1px solid var(--d-line);text-align:left;color:var(--d-ink)}
 #doc td{padding:7px 8px;border-bottom:1px solid var(--d-line);vertical-align:top}
 #doc .r{text-align:right}#doc .c{text-align:center}
+/* 인쇄할 때 쪽이 넘어가도 소계·공과잡비·합계는 맨 끝에 한 번만 나오게 합니다 */
+#doc tfoot{display:table-row-group;break-inside:avoid;page-break-inside:avoid}
 #doc tfoot td{border-bottom:0;padding:5px 8px}
 #doc tfoot tr.g td{border-top:1.5px solid var(--d-ink);font-weight:700;font-size:13px;padding-top:8px}
 #doc .d-proc{margin-top:14px;break-inside:avoid;page-break-inside:avoid}
