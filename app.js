@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.14.1';
+const APP_VERSION = '7.15.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -1842,6 +1842,7 @@ const DOC_CSS = `
 #doc tr.neg td+td{background-image:linear-gradient(transparent 28%,rgba(255,226,60,.3) 28%,rgba(255,226,60,.3) 76%,transparent 76%)}
 #doc tr.svc td+td{background-image:linear-gradient(transparent 28%,rgba(126,206,250,.3) 28%,rgba(126,206,250,.3) 76%,transparent 76%)}
 #doc tr.neg td.r{color:#C0392B;font-weight:700}
+#doc .d-svcnote{margin:9px 0 0;font-size:11.5px;color:var(--d-mut)}
 #doc.ct{font-size:var(--ct-fs,12px);line-height:1.5}
 #doc.ct h1{font-size:2.25em;letter-spacing:.32em;padding-left:.32em;margin:0 0 1.4em}
 #doc.ct .ct-sub{font-weight:700;font-size:1.13em;margin:0 0 .45em}
@@ -1966,6 +1967,7 @@ function analBase(p){
   const add=(n,v)=>{ if(!(n in proc)){ proc[n]=0; order.push(n); } proc[n]+=v; };
   const sheets=quoteSheets(p);
   (sheets[0]&&sheets[0].rows||[]).forEach(r=>{
+    if(isSvc(r)) return;                                /* 서비스는 받는 돈이 아닙니다 */
     const n=String(r[0]||'').trim(); if(!n) return; add(n,num(r[2]));
   });
   /* 추가공사 차수는 항목을 나누지 않고 전부 한 줄로 묶습니다 */
@@ -1996,10 +1998,15 @@ function ensureQuote(p){
   if(!Array.isArray(q.extras)) q.extras=clone(QEX_DEF);
   return q;
 }
+/* 공정 이름에 「서비스」가 들어간 줄 — 무상이라 합계에 안 넣습니다 */
+const isSvc = r => /서비스/.test(String((r&&r[0])||''));
 /* 방식: '%' 비율 더하기 · '-%' 비율 빼기 · 'won' 금액 더하기 · '-won' 금액 빼기 */
 const QMODES=[['%','비율 % 더하기'],['-%','비율 % 빼기'],['won','금액 원 더하기'],['-won','금액 원 빼기']];
 function quoteCalc(q){
-  const sub=(q&&q.rows||[]).reduce((a,r)=>a+num(r[2]),0);
+  const rows=(q&&q.rows)||[];
+  /* 서비스 줄은 합계에 안 넣고 따로 셉니다 */
+  const sub=rows.filter(r=>!isSvc(r)).reduce((a,r)=>a+num(r[2]),0);
+  const svc=rows.filter(isSvc).reduce((a,r)=>a+num(r[2]),0);
   let run=sub;
   const lines=(q&&q.extras||[]).map(x=>{
     const mode=String(x.mode||'%');
@@ -2010,11 +2017,11 @@ function quoteCalc(q){
     const amt = sign*mag;
     run+=amt; return {name:x.name,amt};
   });
-  return {sub,lines,total:run};
+  return {sub,svc,lines,total:run};
 }
 const quoteTotal=p=>p&&p.quote?quoteCalc(p.quote).total:0;
 /* 줄 표시 — 공정에 「서비스」가 들어가면 하늘색, 금액이 마이너스면 노란색 */
-const rowMark = r => /서비스/.test(String((r&&r[0])||'')) ? 'svc' : (num(r&&r[2])<0 ? 'neg' : '');
+const rowMark = r => isSvc(r) ? 'svc' : (num(r&&r[2])<0 ? 'neg' : '');
 function quoteExp(q){ const d=new Date((q.date||today())+'T00:00:00'); d.setDate(d.getDate()+num(q.validDays)); return isNaN(d)?'':krDate(dstr(d)); }
 
 function renderQuote(p){
@@ -2043,7 +2050,8 @@ function renderQuote(p){
         <span class="spacer"></span>
         <button class="btn ghost sm danger" data-act="qDelSheet">이 차수 지우기</button></div>
         <p class="muted small" style="margin:9px 0 0">공사명 · 고객명 · 연락처 · 현장 주소 · 면적은 <b>본 견적</b> 것을 그대로 씁니다.
-          빠지는 공사는 금액 앞에 <b>−</b> 를 붙이세요 (예: -800000)</p></div>`
+          빠지는 공사는 금액 앞에 <b>−</b> 를 붙이세요 (예: -800000) ·
+          공정 이름에 <b>서비스</b>를 넣으면 견적서 <b>맨 아래에 따로</b> 묶이고 금액은 <b>합계에 안 들어갑니다</b></p></div>`
       :`<div class="panel-b"><div class="client-grid">
         ${f('title','공사명')}${f('client','고객명')}${f('phone','연락처')}
         ${f('addr','현장 주소')}${f('size','면적','text','예: 84㎡ (25.4평)')}
@@ -2069,7 +2077,8 @@ function renderQuote(p){
           <td><input class="won" value="${won(num(r[2]))}" data-bind="qrow:${i}:2" data-money="1" inputmode="numeric"></td>
           <td><button class="qx" data-act="qDel" data-i="${i}" title="이 줄 지우기">✕</button></td>
         </tr>`).join('')}</tbody>
-        <tfoot><tr class="qsub"><td></td><td colspan="2">공정 소계</td><td class="r qout" id="qSub">${won(c.sub)}</td><td></td></tr></tfoot></table>
+        <tfoot><tr class="qsub"><td></td><td colspan="2">공정 소계</td><td class="r qout" id="qSub">${won(c.sub)}</td><td></td></tr>
+          <tr class="qsvc" id="qSvcRow"${c.svc?'':' hidden'}><td></td><td colspan="2">서비스 (합계에 안 들어갑니다)</td><td class="r qout" id="qSvc">${won(c.svc)}</td><td></td></tr></tfoot></table>
         <div class="row" style="margin-top:8px"><button class="btn sm" data-act="qAdd">+ 공정 줄 추가</button>
           <span class="muted small">왼쪽 <b>번호를 끌면</b> 줄 순서가 바뀝니다</span></div>
 
@@ -2106,6 +2115,19 @@ function renderQuote(p){
     <div class="doc-stage" id="docStage">${quoteDocHTML(p,q)}</div>
     ${qPickBox(p)}${qReadBox(p)}`;
 }
+/* 견적서 맨 아래 — 서비스(무상) 항목만 따로 모읍니다 */
+function svcBlockHTML(q,c,add){
+  const sv=(q.rows||[]).filter(r=>isSvc(r)&&(r[0]||num(r[2])));
+  if(!sv.length) return '';
+  const line=(r,i)=>{ const v=num(r[2]);
+    return `<tr class="svc"><td class="c">${i+1}</td><td><b>${esc(r[0]||'')}</b></td><td>${esc(r[1]||'—')}</td>
+      <td class="r">${v<0?'−'+won(-v):won(v)}</td></tr>`; };
+  return `<h2 class="d-sec">서비스 항목 (무상)</h2>
+    <table><thead><tr><th style="width:36px" class="c">No</th><th>공정</th><th>주요 내용</th><th class="r" style="width:130px">금액(원)</th></tr></thead>
+      <tbody>${sv.map(line).join('')}</tbody>
+      <tfoot><tr class="g"><td colspan="3" class="r">서비스 금액 합계</td><td class="r">${won(c.svc)}</td></tr></tfoot></table>
+    <p class="d-svcnote">위 서비스 항목은 <b>무상으로 해 드리는 것</b>이며, ${add?'추가공사 금액':'합계금액'}에 포함되지 않습니다.</p>`;
+}
 function quoteDocHTML(p,q){
   const c=quoteCalc(q), co=S.company||{}, dt=krDate(q.date||today()), exp=quoteExp(q);
   const no=String(q.date||today()).replace(/-/g,'')+'-01';
@@ -2141,7 +2163,7 @@ function quoteDocHTML(p,q){
 
     <h2 class="d-sec">공정별 금액</h2>
     <table><thead><tr><th style="width:36px" class="c">No</th><th>공정</th><th>주요 내용</th><th class="r" style="width:130px">금액(원)</th></tr></thead>
-      <tbody>${q.rows.filter(r=>r[0]||num(r[2])).map((r,i)=>{ const v=num(r[2]), m=rowMark(r);
+      <tbody>${q.rows.filter(r=>!isSvc(r)&&(r[0]||num(r[2]))).map((r,i)=>{ const v=num(r[2]), m=rowMark(r);
         return `<tr${m?' class="'+m+'"':''}><td class="c">${i+1}</td><td><b>${esc(r[0]||'')}</b></td><td>${esc(r[1]||'—')}</td>
           <td class="r">${v<0?'−'+won(-v):won(v)}</td></tr>`; }).join('')}</tbody>
       <tfoot>
@@ -2149,6 +2171,7 @@ function quoteDocHTML(p,q){
         ${c.lines.filter(l=>l.name||l.amt).map(l=>`<tr><td colspan="3" class="r">${esc(l.name||'')}</td><td class="r">${l.amt<0?'−'+won(-l.amt):won(l.amt||0)}</td></tr>`).join('')}
         <tr class="g"><td colspan="3" class="r">합계</td><td class="r">${c.total<0?'−'+won(-c.total):won(c.total)}</td></tr>
       </tfoot></table>
+    ${svcBlockHTML(q,c,add)}
 
     ${(co.bankName||co.bankNo)?`<p style="margin-top:14px;font-size:12px"><b>입금 계좌</b> ${esc([co.bankName,co.bankNo,co.bankHolder&&('예금주 '+co.bankHolder)].filter(Boolean).join(' '))}</p>`:''}
     <div class="d-sign"><div class="s">공급자 ${esc([co.name,co.ceo].filter(Boolean).join(' '))} (서명)</div><div class="s">고객 ${esc(I.client||'')} (서명)</div></div>
@@ -2192,6 +2215,8 @@ function refreshQuote(){
   const p=curProj(); if(!p||!p.quote) return;
   const q=sheetAt(p), c=quoteCalc(q);
   const s=document.getElementById('qSub'); if(s) s.textContent=won(c.sub);
+  const sv=document.getElementById('qSvc'); if(sv) sv.textContent=won(c.svc);
+  const svr=document.getElementById('qSvcRow'); if(svr) svr.hidden=!c.svc;
   document.querySelectorAll('[data-qex]').forEach(el=>{ el.textContent=won(c.lines[+el.dataset.qex]?.amt||0); });
   const t=document.getElementById('qTotal'); if(t) t.textContent=won(c.total)+'원';
   const w=document.getElementById('qWords'); if(w) w.textContent='금 '+krWords(c.total)+'원정';
