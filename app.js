@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.15.1';
+const APP_VERSION = '7.16.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -2079,6 +2079,7 @@ function renderQuote(p){
         <tfoot><tr class="qsub"><td></td><td colspan="2">공정 소계</td><td class="r qout" id="qSub">${won(c.sub)}</td><td></td></tr>
           <tr class="qsvc" id="qSvcRow"${c.svc?'':' hidden'}><td></td><td colspan="2">서비스 (합계에 안 들어갑니다)</td><td class="r qout" id="qSvc">${won(c.svc)}</td><td></td></tr></tfoot></table>
         <div class="row" style="margin-top:8px"><button class="btn sm" data-act="qAdd">+ 공정 줄 추가</button>
+          <button class="btn sm" data-act="qAddSvc" title="합계에 안 들어가는 무상 항목입니다">+ 서비스 줄 추가</button>
           <span class="muted small">왼쪽 <b>번호를 끌면</b> 줄 순서가 바뀝니다</span></div>
 
         <div class="eyebrow">공정 소계 아래에 붙는 항목 <span style="font-weight:500">— 이름 · 기준 · 값 모두 고칠 수 있습니다</span></div>
@@ -6072,6 +6073,10 @@ document.addEventListener('click',async ev=>{
       render(); window.scrollTo(0,0); break; }
     case 'qAdd': { const p=curProj(); const q=sheetAt(p); q.rows.push(['','',0]); saveProj(p); render();
       setTimeout(()=>document.querySelector('.qtbl tbody tr:last-child input')?.focus(),60); break; }
+    case 'qAddSvc': { const p=curProj(); const q=sheetAt(p); q.rows.push(['서비스 ','',0]); saveProj(p); render();
+      setTimeout(()=>{ const el=document.querySelector('.qtbl tbody tr:last-child input');
+        if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } },60);
+      toast('서비스 줄을 넣었습니다 · 합계에는 안 들어갑니다'); break; }
     case 'qDel': { const p=curProj(); const q=sheetAt(p); q.rows.splice(+t.dataset.i,1); if(!q.rows.length) q.rows=[['','',0]]; saveProj(p); render(); break; }
     case 'qAddEx': { const p=curProj(); const q=sheetAt(p); q.extras.push({name:'',base:'run',mode:'%',v:0}); saveProj(p); render(); break; }
     case 'qDelEx': { const p=curProj(); const q=sheetAt(p); q.extras.splice(+t.dataset.i,1); saveProj(p); render(); break; }
