@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.17.0';
+const APP_VERSION = '7.18.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -1949,7 +1949,11 @@ const QEX_DEF=[
   {name:'부가세',base:'run',mode:'%',v:10}];
 let QPASTE=false, QSHEET=0;
 /* 본 견적 + 추가공사 차수들 */
-function quoteSheets(p){ ensureQuote(p); return [p.quote, ...(p.extraQuotes||[])]; }
+function quoteSheets(p){ ensureQuote(p);
+  const a=[p.quote, ...(p.extraQuotes||[])];
+  /* 전에 적은 줄은 이름을 보고 서비스 표시를 한 번 달아 둡니다 */
+  a.forEach(q=>((q&&q.rows)||[]).forEach(r=>{ if(Array.isArray(r)&&r[3]==null) r[3]=/서비스/.test(String(r[0]||''))?'svc':''; }));
+  return a; }
 function sheetAt(p){ const a=quoteSheets(p); if(QSHEET>=a.length) QSHEET=0; return a[QSHEET]; }
 function newSheet(p){
   const base=p.quote||{};
@@ -1998,7 +2002,7 @@ function ensureQuote(p){
   return q;
 }
 /* 공정 이름에 「서비스」가 들어간 줄 — 무상이라 합계에 안 넣습니다 */
-const isSvc = r => /서비스/.test(String((r&&r[0])||''));
+const isSvc = r => !!r && (r[3]==='svc' || (r[3]==null && /서비스/.test(String(r[0]||''))));
 /* 방식: '%' 비율 더하기 · '-%' 비율 빼기 · 'won' 금액 더하기 · '-won' 금액 빼기 */
 const QMODES=[['%','비율 % 더하기'],['-%','비율 % 빼기'],['won','금액 원 더하기'],['-won','금액 원 빼기']];
 function quoteCalc(q){
@@ -2028,7 +2032,7 @@ function qRowHTML(r,i,k){
   const m=rowMark(r);
   return `<tr${m?' class="'+m+'"':''}>
     <td class="qno" data-qdrag="${i}" title="끌어서 순서를 바꿉니다"><span class="qgrip">⠿</span>${k+1}</td>
-    <td><input value="${esc(r[0]||'')}" data-bind="qrow:${i}:0" data-act-change="qRowName" data-i="${i}" placeholder="공정 이름"></td>
+    <td><input value="${esc(r[0]||'')}" data-bind="qrow:${i}:0" placeholder="${isSvc(r)?'서비스 항목 이름':'공정 이름'}"></td>
     <td><input value="${esc(r[1]||'')}" data-bind="qrow:${i}:1" placeholder="비고"></td>
     <td><input class="won" value="${won(num(r[2]))}" data-bind="qrow:${i}:2" data-money="1" inputmode="numeric"></td>
     <td><button class="qx" data-act="qDel" data-i="${i}" title="이 줄 지우기">✕</button></td>
@@ -2064,7 +2068,7 @@ function renderQuote(p){
         <button class="btn ghost sm danger" data-act="qDelSheet">이 차수 지우기</button></div>
         <p class="muted small" style="margin:9px 0 0">공사명 · 고객명 · 연락처 · 현장 주소 · 면적은 <b>본 견적</b> 것을 그대로 씁니다.
           빠지는 공사는 금액 앞에 <b>−</b> 를 붙이세요 (예: -800000) ·
-          공정 이름에 <b>서비스</b>를 넣으면 견적서 <b>맨 아래에 따로</b> 묶이고 금액은 <b>합계에 안 들어갑니다</b></p></div>`
+          서비스로 해 드리는 건 아래 <b>+ 서비스 줄 추가</b> 로 넣으세요 — 견적서 <b>맨 아래에 따로</b> 나가고 금액은 <b>합계에 안 들어갑니다</b></p></div>`
       :`<div class="panel-b"><div class="client-grid">
         ${f('title','공사명')}${f('client','고객명')}${f('phone','연락처')}
         ${f('addr','현장 주소')}${f('size','면적','text','예: 84㎡ (25.4평)')}
@@ -2089,7 +2093,7 @@ function renderQuote(p){
           <button class="btn sm" data-act="qAddSvc" title="합계에 안 들어가는 무상 항목입니다">+ 서비스 줄 추가</button>
           <span class="muted small">왼쪽 <b>번호를 끌면</b> 줄 순서가 바뀝니다</span></div>
 
-        ${QROWS.svc.length?`<div class="eyebrow">서비스 항목 (무상) <span style="font-weight:500">— 견적서 맨 아래에 따로 나가고 합계에는 안 들어갑니다</span></div>
+        ${QROWS.svc.length?`<div class="eyebrow">서비스 항목 (무상) <span style="font-weight:500">— 이름은 아무렇게나 적으셔도 됩니다 · 견적서 맨 아래에 따로 나가고 합계에는 안 들어갑니다</span></div>
         <table class="qtbl qsvctbl"><thead><tr>
           <th class="qno">No</th><th>공정</th><th style="width:30%">주요 내용 · 비고</th><th class="r" style="width:150px">금액(원)</th><th style="width:34px"></th>
         </tr></thead><tbody>${QROWS.svc.map(([r,i],k)=>qRowHTML(r,i,k)).join('')}</tbody>
@@ -5794,10 +5798,6 @@ document.addEventListener('change',ev=>{
     (p.folders||[]).forEach(x=>{ if(x.taskId===tid) x.taskId=''; });
     const fd=folderOf(p,t.value); if(fd) fd.taskId=tid;
     saveProj(p); render(); return; }
-  if(a==='qRowName'){ const p=curProj(); const q=p&&sheetAt(p); const r=q&&q.rows[+t.dataset.i]; if(!r) return;
-    const inSvc=!!t.closest('table')?.classList.contains('qsvctbl');
-    if(isSvc(r)!==inSvc) render();                       /* 서비스 표 ↔ 공정 표로 옮깁니다 */
-    return; }
   if(a==='spEdit'){ analRecalc(); return; }
   if(a==='spMove'){ const p=curProj(); const sp=(p?.spend||[]).find(x=>x.id===t.dataset.id); if(!sp) return;
     if(!t.value||t.value===sp.proc) return;
@@ -6091,13 +6091,12 @@ document.addEventListener('click',async ev=>{
         if(!p.extraQuotes.length){ p.extraQuotes.push(newSheet(p)); saveProj(p); }
         if(QSHEET<1||QSHEET>p.extraQuotes.length) QSHEET=1; }
       render(); window.scrollTo(0,0); break; }
-    case 'qAdd': { const p=curProj(); const q=sheetAt(p); q.rows.push(['','',0]); saveProj(p); render();
+    case 'qAdd': { const p=curProj(); const q=sheetAt(p); q.rows.push(['','',0,'']); saveProj(p); render();
       setTimeout(()=>document.querySelector('.qtbl tbody tr:last-child input')?.focus(),60); break; }
-    case 'qAddSvc': { const p=curProj(); const q=sheetAt(p); q.rows.push(['서비스 ','',0]); saveProj(p); render();
-      setTimeout(()=>{ const el=document.querySelector('.qsvctbl tbody tr:last-child input');
-        if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } },60);
+    case 'qAddSvc': { const p=curProj(); const q=sheetAt(p); q.rows.push(['','',0,'svc']); saveProj(p); render();
+      setTimeout(()=>document.querySelector('.qsvctbl tbody tr:last-child input')?.focus(),60);
       toast('서비스 줄을 넣었습니다 · 합계에는 안 들어갑니다'); break; }
-    case 'qDel': { const p=curProj(); const q=sheetAt(p); q.rows.splice(+t.dataset.i,1); if(!q.rows.length) q.rows=[['','',0]]; saveProj(p); render(); break; }
+    case 'qDel': { const p=curProj(); const q=sheetAt(p); q.rows.splice(+t.dataset.i,1); if(!q.rows.length) q.rows=[['','',0,'']]; saveProj(p); render(); break; }
     case 'qAddEx': { const p=curProj(); const q=sheetAt(p); q.extras.push({name:'',base:'run',mode:'%',v:0}); saveProj(p); render(); break; }
     case 'qDelEx': { const p=curProj(); const q=sheetAt(p); q.extras.splice(+t.dataset.i,1); saveProj(p); render(); break; }
     case 'qRead': QPICK=true; render(); break;
