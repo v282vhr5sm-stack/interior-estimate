@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.21.0';
+const APP_VERSION = '7.21.1';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -1879,7 +1879,7 @@ const DOC_CSS = `
 #doc.ct .blank{color:#9aa0a0}
 .doc-modes{display:flex;gap:8px;margin-bottom:4px}
 .doc-modes .btn[aria-pressed="true"]{background:var(--pri,#2f6f4f);color:#fff;border-color:transparent}`;
-(()=>{ const st=document.createElement('style'); st.textContent=DOC_CSS; document.head.appendChild(st); })();
+(()=>{ const st=document.createElement('style'); st.id='docCss'; st.textContent=DOC_CSS; document.head.appendChild(st); })();
 
 function krDate(s){ const d=new Date(s||today()); return isNaN(d)?'':`${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`; }
 function docHTML(e){
@@ -2904,12 +2904,27 @@ function docMeasure(html){
   } finally { host.remove(); }
 }
 
+/* styles.css 에 흩어져 있는 #doc 규칙을 모읍니다 (도장 크기가 여기 있습니다) */
+function docExtraCSS(){
+  let out='';
+  for(const sh of document.styleSheets){
+    if(sh.ownerNode?.id==='docCss') continue;            /* DOC_CSS 는 이미 넣었습니다 */
+    let rules; try{ rules=sh.cssRules; }catch(e){ continue; }
+    if(!rules) continue;
+    for(const r of rules){
+      const sel=r.selectorText||'';
+      if(r.type===1 && sel.includes('#doc') && !/ct-fit|a4-sheet|#doc\.ct/.test(sel)) out+=r.cssText;
+    }
+  }
+  return out;
+}
+
 /* 그 모습 그대로 그림으로 굽습니다 (글꼴·도장까지 안에 담습니다) */
 async function docToCanvas(xml,h,scale){
   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+DOC_PX_W+'" height="'+h+'">'
     +'<foreignObject x="0" y="0" width="'+DOC_PX_W+'" height="'+h+'">'
     +'<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+DOC_PX_W+'px;background:#fff">'
-    +'<style>/*<![CDATA[*/*{box-sizing:border-box}img{max-width:100%}'+DOC_CSS+'#doc{box-shadow:none;margin:0}/*]]>*/</style>'
+    +'<style>/*<![CDATA[*/*{box-sizing:border-box}img{max-width:100%}'+DOC_CSS+docExtraCSS()+'#doc{box-shadow:none;margin:0}/*]]>*/</style>'
     +xml+'</div></foreignObject></svg>';
   /* data: 주소로 넣어야 크롬이 그림을 꺼내 쓰게 해 줍니다 (blob: 은 막힙니다) */
   const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
