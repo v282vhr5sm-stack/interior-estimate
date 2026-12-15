@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.21.1';
+const APP_VERSION = '7.21.2';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -1809,6 +1809,10 @@ const DOC_CSS = `
 #doc .d-to .d-name{font-size:18px;font-weight:700;border-bottom:1.5px solid var(--d-ink);padding-bottom:4px;margin-bottom:8px}
 #doc .d-kv{display:grid;grid-template-columns:64px 1fr;gap:3px 8px;font-size:12px;margin:0}
 #doc .d-kv dt{color:var(--d-mut)}#doc .d-kv dd{margin:0}
+/* 도장 — 줄 높이를 밀지 않도록 이름 옆에 겹쳐 찍습니다 */
+#doc .d-seal{position:relative;display:inline-block}
+#doc .d-stamp{position:absolute;left:100%;top:50%;margin-left:-3px;transform:translateY(-50%);
+  width:40px;height:40px;max-width:none;object-fit:contain;mix-blend-mode:multiply;pointer-events:none}
 #doc .d-from{border:1px solid var(--d-line);padding:10px 12px}
 #doc .d-from .d-co{font-weight:700;font-size:14px;margin-bottom:6px}
 #doc .d-total{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-top:2px solid var(--d-ink);border-bottom:1px solid var(--d-ink);padding:12px 4px;margin:6px 0 4px;flex-wrap:wrap}
@@ -1906,7 +1910,7 @@ function docHTML(e){
       <div class="d-from">
         <div class="d-co">${esc(co.name||'상호명을 입력하세요')}</div>
         <dl class="d-kv">
-          ${co.ceo?`<dt>대표</dt><dd>${esc(co.ceo)} ${co.stamp?`<img src="${esc(co.stamp)}" alt="(인)" class="d-stamp">`:'(인)'}</dd>`:''}
+          ${co.ceo?`<dt>대표</dt><dd>${co.stamp?`<span class="d-seal">${esc(co.ceo)}<img src="${esc(co.stamp)}" alt="(인)" class="d-stamp"></span>`:esc(co.ceo)+' (인)'}</dd>`:''}
           ${co.bizNo?`<dt>사업자번호</dt><dd>${esc(co.bizNo)}</dd>`:''}
           ${co.address?`<dt>주소</dt><dd>${esc(co.address)}</dd>`:''}
           ${co.phone?`<dt>연락처</dt><dd>${esc(co.phone)}</dd>`:''}
@@ -2174,7 +2178,7 @@ function quoteDocHTML(p,q){
       <div class="d-from">
         <div class="d-co">${esc(co.name||'상호명을 입력하세요')}</div>
         <dl class="d-kv">
-          ${co.ceo?`<dt>대표</dt><dd>${esc(co.ceo)} ${co.stamp?`<img src="${esc(co.stamp)}" alt="(인)" class="d-stamp">`:'(인)'}</dd>`:''}
+          ${co.ceo?`<dt>대표</dt><dd>${co.stamp?`<span class="d-seal">${esc(co.ceo)}<img src="${esc(co.stamp)}" alt="(인)" class="d-stamp"></span>`:esc(co.ceo)+' (인)'}</dd>`:''}
           ${co.bizNo?`<dt>사업자번호</dt><dd>${esc(co.bizNo)}</dd>`:''}
           ${co.address?`<dt>주소</dt><dd>${esc(co.address)}</dd>`:''}
           ${co.phone?`<dt>연락처</dt><dd>${esc(co.phone)}</dd>`:''}

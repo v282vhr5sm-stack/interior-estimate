@@ -312,7 +312,6 @@ details.co[open] summary{border-bottom:1px solid var(--line2)}
 }
 
 .stamp-prev{width:46px;height:46px;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff}
-#doc .d-stamp{width:42px;height:42px;object-fit:contain;vertical-align:middle;mix-blend-mode:multiply}
 
 /* 사진 크게 보기 */
 .lb{position:fixed;inset:0;z-index:80;background:rgba(8,12,10,.92);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:max(16px,env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom))}
