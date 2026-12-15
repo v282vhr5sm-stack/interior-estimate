@@ -886,3 +886,6 @@ button.g-bar{padding:0;font:inherit;cursor:pointer;text-align:left;-webkit-appea
 .svc-sec .qtbl th{background:transparent}
 .svc-sec .qtbl tr.qsvc td{background:transparent;border-top:1px solid var(--line2)}
 .svc-sec .qtbl input:focus,.svc-sec .qtbl select:focus{background:var(--surface)}
+
+/* 인쇄 버튼은 프린터 모양만 작게 */
+.btn.qprint{padding:5px 9px;font-size:15px;line-height:1}

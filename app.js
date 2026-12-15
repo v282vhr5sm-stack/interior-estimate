@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.20.0';
+const APP_VERSION = '7.21.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -2062,7 +2062,8 @@ function renderQuote(p){
         <span class="spacer"></span>
         <button class="btn pri sm" data-act="qRead">📄 견적서 읽어서 채우기</button>
         <button class="btn sm" data-act="qPaste">한 번에 채우기</button>
-        <button class="btn sm" data-act="print">인쇄 · PDF</button></div>
+        <button class="btn pri sm" data-act="qSave">파일로 저장</button>
+        <button class="btn sm ghost qprint" data-act="print" title="인쇄" aria-label="인쇄">🖨</button></div>
       ${isAdd?`<div class="panel-b"><div class="row">
         <label class="fl" style="flex:1 1 240px;max-width:300px">차수 이름<input class="f" data-bind="q:name" value="${esc(q.name||'')}" placeholder="추가공사 1차"></label>
         <label class="fl" style="flex:0 1 190px">견적일<input class="f" type="date" data-bind="q:date" value="${esc(q.date||today())}"></label>
@@ -2880,6 +2881,156 @@ function prepPrint(){
   else document.documentElement.style.removeProperty('--ct-fs');
   return html;
 }
+/* ===== 견적서를 PDF · JPG 파일로 저장합니다 ===== */
+const PDF_PT_W=595.28, PDF_PT_H=841.89;      /* A4 (포인트) */
+const DOC_PX_W=794;                          /* #doc 폭 = A4 가로 (96dpi) */
+const PAGE_PX=Math.round(DOC_PX_W*PDF_PT_H/PDF_PT_W);   /* A4 세로 (픽셀) */
+
+/* 화면 밖에 똑같이 그려 두고, 높이와 「끊어도 되는 자리」를 재 둡니다 */
+function docMeasure(html){
+  const host=document.createElement('div');
+  host.style.cssText='position:fixed;left:-10000px;top:0;width:'+DOC_PX_W+'px;z-index:-1;pointer-events:none';
+  host.innerHTML=html;
+  document.body.appendChild(host);
+  try{
+    const doc=host.firstElementChild;
+    doc.style.boxShadow='none'; doc.style.margin='0';
+    const top=doc.getBoundingClientRect().top;
+    const cuts=[...doc.querySelectorAll('tr,h2,p,table,.d-sign,.d-foot,.d-total,.d-parties')]
+      .map(el=>Math.round(el.getBoundingClientRect().bottom-top)).filter(v=>v>0);
+    return { h:Math.ceil(doc.getBoundingClientRect().height),
+             cuts:[...new Set(cuts)].sort((a,b)=>a-b),
+             xml:new XMLSerializer().serializeToString(doc) };
+  } finally { host.remove(); }
+}
+
+/* 그 모습 그대로 그림으로 굽습니다 (글꼴·도장까지 안에 담습니다) */
+async function docToCanvas(xml,h,scale){
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+DOC_PX_W+'" height="'+h+'">'
+    +'<foreignObject x="0" y="0" width="'+DOC_PX_W+'" height="'+h+'">'
+    +'<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+DOC_PX_W+'px;background:#fff">'
+    +'<style>/*<![CDATA[*/*{box-sizing:border-box}img{max-width:100%}'+DOC_CSS+'#doc{box-shadow:none;margin:0}/*]]>*/</style>'
+    +xml+'</div></foreignObject></svg>';
+  /* data: 주소로 넣어야 크롬이 그림을 꺼내 쓰게 해 줍니다 (blob: 은 막힙니다) */
+  const url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  {
+    const img=await new Promise((res,rej)=>{ const im=new Image();
+      im.onload=()=>res(im); im.onerror=()=>rej(new Error('그림으로 바꾸지 못했습니다')); im.src=url; });
+    await (document.fonts?.ready||Promise.resolve());
+    const cv=document.createElement('canvas');
+    cv.width=Math.round(DOC_PX_W*scale); cv.height=Math.round(h*scale);
+    const g=cv.getContext('2d');
+    g.fillStyle='#fff'; g.fillRect(0,0,cv.width,cv.height);
+    g.drawImage(img,0,0,cv.width,cv.height);
+    return cv;
+  }
+}
+
+/* A4 한 장씩 잘라 담습니다 — 표 줄 가운데가 잘리지 않게 끊을 자리를 고릅니다 */
+async function docPages(master,m,scale){
+  const GAP=46, BOT=40;                       /* 이어지는 쪽의 위·아래 여백 */
+  const out=[]; let y=0, guard=0;
+  while(y<m.h-1 && guard++<60){
+    const first=!out.length;
+    const mt=first?0:GAP;
+    const avail=PAGE_PX-mt-BOT;
+    let end=y+avail;
+    if(end>=m.h) end=m.h;
+    else {
+      const c=m.cuts.filter(v=>v>y+60 && v<=end).pop();
+      if(c) end=c;
+    }
+    const sh=end-y;
+    const cv=document.createElement('canvas');
+    cv.width=Math.round(DOC_PX_W*scale); cv.height=Math.round(PAGE_PX*scale);
+    const g=cv.getContext('2d');
+    g.fillStyle='#fff'; g.fillRect(0,0,cv.width,cv.height);
+    g.drawImage(master, 0, Math.round(y*scale), cv.width, Math.round(sh*scale),
+                        0, Math.round(mt*scale), cv.width, Math.round(sh*scale));
+    const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.9));
+    if(!b) throw new Error('쪽을 만들지 못했습니다');
+    out.push({jpg:new Uint8Array(await b.arrayBuffer()), px:cv.width, py:cv.height});
+    y=end;
+  }
+  return out;
+}
+
+/* 그림 쪽들을 PDF 한 묶음으로 엮습니다 */
+function buildPDF(pages){
+  const enc=new TextEncoder(); const chunks=[]; let len=0;
+  const put=u=>{ const b=(typeof u==='string')?enc.encode(u):u; chunks.push(b); len+=b.length; };
+  const offs=[];
+  const obj=(n,body)=>{ offs[n]=len; put(n+' 0 obj\n'+body+'\nendobj\n'); };
+  const N=pages.length, last=2+N*3;
+  put('%PDF-1.4\n%\u00E2\u00E3\u00CF\u00D3\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');
+  obj(2,'<</Type/Pages/Count '+N+'/Kids['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+']>>');
+  const box='[0 0 '+PDF_PT_W.toFixed(2)+' '+PDF_PT_H.toFixed(2)+']';
+  const cs='q '+PDF_PT_W.toFixed(2)+' 0 0 '+PDF_PT_H.toFixed(2)+' 0 0 cm /Im0 Do Q';
+  pages.forEach((pg,i)=>{
+    const pid=3+i*3, cid=4+i*3, iid=5+i*3;
+    obj(pid,'<</Type/Page/Parent 2 0 R/MediaBox'+box+'/Resources<</XObject<</Im0 '+iid+' 0 R>>>>/Contents '+cid+' 0 R>>');
+    obj(cid,'<</Length '+cs.length+'>>\nstream\n'+cs+'\nendstream');
+    offs[iid]=len;
+    put(iid+' 0 obj\n<</Type/XObject/Subtype/Image/Width '+pg.px+'/Height '+pg.py
+      +'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+pg.jpg.length+'>>\nstream\n');
+    put(pg.jpg);
+    put('\nendstream\nendobj\n');
+  });
+  const xref=len;
+  let x='xref\n0 '+(last+1)+'\n0000000000 65535 f \n';
+  for(let n=1;n<=last;n++) x+=String(offs[n]).padStart(10,'0')+' 00000 n \n';
+  put(x);
+  put('trailer\n<</Size '+(last+1)+'/Root 1 0 R>>\nstartxref\n'+xref+'\n%%EOF');
+  const outB=new Uint8Array(len); let o=0; for(const c of chunks){ outB.set(c,o); o+=c.length; }
+  return new Blob([outB],{type:'application/pdf'});
+}
+
+/* PDF냐 JPG냐 — 고르는 창 */
+function askSaveKind(label){
+  return new Promise(res=>{
+    const box=document.createElement('div'); box.className='modal';
+    box.innerHTML='<div class="modal-b ask"><h3 style="margin:0">'+esc(label)+' 저장</h3>'
+      +'<p class="muted small" style="margin:0 0 4px">어떤 파일로 저장할까요?</p>'
+      +'<div class="row"><button class="btn pri" data-k="pdf">PDF로 저장</button>'
+      +'<button class="btn" data-k="jpg">JPG 그림으로</button>'
+      +'<span class="spacer"></span><button class="btn ghost" data-k="">취소</button></div></div>';
+    const done=v=>{ box.remove(); removeEventListener('keydown',key); res(v); };
+    const key=ev=>{ if(ev.key==='Escape') done(''); };
+    box.addEventListener('click',ev=>{ if(ev.target===box) return done('');
+      const b=ev.target.closest('[data-k]'); if(b) done(b.dataset.k); });
+    document.body.appendChild(box); addEventListener('keydown',key);
+  });
+}
+
+/* 지금 보고 있는 차수를 파일로 저장합니다 */
+async function saveQuoteFile(p,q,kind){
+  const add=(p.extraQuotes||[]).some(x=>x===q);
+  const I=add?(p.quote||q):q;
+  const label=add?(q.name||'추가공사'):'견적서';
+  const nm=(label+'_'+(I.client||p.client||'고객')+'_'+(q.date||today())).replace(/[\\/:*?"<>|\s]+/g,'_');
+  toast('파일을 만드는 중입니다…');
+  try{
+    const m=docMeasure(quoteDocHTML(p,q));
+    let scale=2;
+    while(scale>1 && DOC_PX_W*(m.h+PAGE_PX)*scale*scale>14e6) scale-=0.25;
+    const master=await docToCanvas(m.xml,m.h,scale);
+    if(kind==='jpg'){
+      const b=await new Promise(r=>master.toBlob(r,'image/jpeg',0.92));
+      if(!b) throw new Error('JPG를 만들지 못했습니다');
+      await shareOrDownload(nm+'.jpg',b);
+      toast('JPG로 저장했습니다'); return;
+    }
+    const pages=await docPages(master,m,scale);
+    if(!pages.length) throw new Error('빈 견적서입니다');
+    await shareOrDownload(nm+'.pdf',buildPDF(pages));
+    toast('PDF로 저장했습니다 · '+pages.length+'쪽');
+  }catch(e){
+    console.warn(e);
+    toast('파일을 만들지 못했습니다 · 인쇄 창에서 “PDF로 저장”을 골라 주세요');
+  }
+}
+
 /* 인쇄하기 전에 나오는 모습 그대로 보여줍니다 */
 function showPrintPreview(){
   const e=cur(); if(!e) return;
@@ -6096,6 +6247,11 @@ document.addEventListener('click',async ev=>{
         if(!p.extraQuotes.length){ p.extraQuotes.push(newSheet(p)); saveProj(p); }
         if(QSHEET<1||QSHEET>p.extraQuotes.length) QSHEET=1; }
       render(); window.scrollTo(0,0); break; }
+    case 'qSave': { const p=curProj(); if(!p) break; const q=sheetAt(p);
+      const add=(p.extraQuotes||[]).some(x=>x===q);
+      const kind=await askSaveKind(add?(q.name||'추가공사'):'견적서');
+      if(kind) await saveQuoteFile(p,q,kind);
+      break; }
     case 'qAdd': { const p=curProj(); const q=sheetAt(p); q.rows.push(['','',0,'']); saveProj(p); render();
       setTimeout(()=>document.querySelector('.qtbl tbody tr:last-child input')?.focus(),60); break; }
     case 'qAddSvc': { const p=curProj(); const q=sheetAt(p); q.rows.push(['','',0,'svc']); saveProj(p); render();
