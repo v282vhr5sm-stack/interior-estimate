@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.21.2';
+const APP_VERSION = '7.22.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -6276,7 +6276,14 @@ document.addEventListener('click',async ev=>{
     case 'qAddSvc': { const p=curProj(); const q=sheetAt(p); q.rows.push(['','',0,'svc']); saveProj(p); render();
       setTimeout(()=>document.querySelector('.qsvctbl tbody tr:last-child input')?.focus(),60);
       toast('서비스 줄을 넣었습니다 · 합계에는 안 들어갑니다'); break; }
-    case 'qDel': { const p=curProj(); const q=sheetAt(p); q.rows.splice(+t.dataset.i,1); if(!q.rows.length) q.rows=[['','',0,'']]; saveProj(p); render(); break; }
+    case 'qDel': { const p=curProj(); const q=sheetAt(p); const i=+t.dataset.i;
+      const gone=clone(q.rows[i]); if(!gone) break;
+      q.rows.splice(i,1); if(!q.rows.length) q.rows=[['','',0,'']];
+      saveProj(p); render();
+      undoToast('견적 줄',()=>{ const p2=curProj(); if(!p2) return false; const q2=sheetAt(p2);
+        if(q2.rows.length===1 && !q2.rows[0][0] && !num(q2.rows[0][2])) q2.rows=[];
+        q2.rows.splice(Math.min(i,q2.rows.length),0,gone); saveProj(p2); return true; });
+      break; }
     case 'qAddEx': { const p=curProj(); const q=sheetAt(p); q.extras.push({name:'',base:'run',mode:'%',v:0}); saveProj(p); render(); break; }
     case 'qDelEx': { const p=curProj(); const q=sheetAt(p); q.extras.splice(+t.dataset.i,1); saveProj(p); render(); break; }
     case 'qRead': QPICK=true; render(); break;
@@ -6310,7 +6317,13 @@ document.addEventListener('click',async ev=>{
     case 'payAdd': { const p=curProj(); if(!p) break; p.pays=p.pays||[];
       p.pays.push({id:uid(),d:today(),k:p.pays.length?PAY_KINDS[Math.min(p.pays.length,4)]:'계약금',amt:0,memo:''});
       saveProj(p); render(); setTimeout(()=>document.querySelector('.paytbl tr:last-child input.won')?.focus(),60); break; }
-    case 'payDel': { const p=curProj(); p.pays=(p.pays||[]).filter(x=>x.id!==t.dataset.id); saveProj(p); render(); break; }
+    case 'payDel': { const p=curProj(); if(!p) break;
+      const i=(p.pays||[]).findIndex(x=>x.id===t.dataset.id); if(i<0) break;
+      const gone=clone(p.pays[i]);
+      p.pays.splice(i,1); saveProj(p); render();
+      undoToast('입금 줄',()=>{ const q=curProj(); if(!q) return false;
+        q.pays=q.pays||[]; q.pays.splice(Math.min(i,q.pays.length),0,gone); saveProj(q); return true; });
+      break; }
     case 'analVat': { const p=curProj(); p.analVat=!p.analVat; saveProj(p); render(); break; }
     case 'qPaste': QPASTE=!QPASTE; render(); if(QPASTE) setTimeout(()=>document.getElementById('qPasteTa')?.focus(),60); break;
     case 'qPasteOk': { const ta=document.getElementById('qPasteTa'); if(!ta) break;
@@ -6474,8 +6487,13 @@ document.addEventListener('click',async ev=>{
     case 'spDel': { const p=curProj(); const id=t.dataset.id;
       const sh=spShots(p,id).length;
       if(sh && !await askConfirm({title:'이 줄을 지울까요?',lines:['붙여 둔 사진 '+sh+'장은 사진 탭으로 옮겨 둡니다 (고객에게는 그대로 안 보입니다)'],ok:'네, 지웁니다',cancel:'아니요',danger:true})) break;
+      const si=(p.spend||[]).findIndex(x=>x.id===id); if(si<0) break;
+      const gone=clone(p.spend[si]);
       (p.files||[]).forEach(f=>{ if(f.spendId===id){ f.spendId=''; f.shared=false; } });
-      p.spend=(p.spend||[]).filter(x=>x.id!==id); saveProj(p); render(); toast('지웠습니다'); break; }
+      p.spend.splice(si,1); saveProj(p); render();
+      undoToast('나간 돈',()=>{ const q=curProj(); if(!q) return false;
+        q.spend=q.spend||[]; q.spend.splice(Math.min(si,q.spend.length),0,gone); saveProj(q); return true; });
+      break; }
     case 'analXlsx': exportAnalXlsx(); break;
     case 'goQuote': VIEW='est'; EST_TAB='quote'; QSHEET=0; ls.set('view',VIEW); ls.set('estTab',EST_TAB); render(); window.scrollTo(0,0); break;
     case 'startWork': startWork(curProj()); break;
