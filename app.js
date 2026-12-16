@@ -2,7 +2,7 @@
  * 데이터는 이 기기(IndexedDB)에 먼저 저장하고, 로그인하면 Supabase와 동기화합니다.
  * 수정 후 배포할 때는 sw.js의 VERSION 숫자를 올려야 기기에 새 버전이 적용됩니다.
  */
-const APP_VERSION = '7.22.0';
+const APP_VERSION = '7.23.0';
 
 /* ---------- constants ---------- */
 const PROCS = [
@@ -4455,8 +4455,8 @@ async function schedRowDel(ri){
   const p=curProj(); if(!p) return; ensureRows(p);
   if(p.rows.length<=1){ toast('마지막 줄은 지울 수 없습니다'); return; }
   const n=(p.tasks||[]).filter(t=>(t.row|0)===ri).length;
-  if(n && !await askConfirm({title:`“${p.rows[ri]||'이름 없는 줄'}” 줄을 지울까요?`,
-      lines:[`이 줄에 들어 있는 일정 ${n}개도 함께 지워집니다`], ok:'네, 지웁니다', cancel:'아니요', danger:true})) return;
+  if(!await askConfirm({title:`“${p.rows[ri]||'이름 없는 줄'}” 줄을 지울까요?`,
+      lines:n?[`이 줄에 들어 있는 일정 ${n}개도 함께 지워집니다`]:[], ok:'네, 지웁니다', cancel:'아니요', danger:true})) return;
   p.tasks=(p.tasks||[]).filter(t=>(t.row|0)!==ri).map(t=>((t.row|0)>ri?{...t,row:t.row-1}:t));
   p.rows.splice(ri,1); SEL_TASK=''; SEL_ROW=null; saveProj(p); render();
 }
@@ -6020,10 +6020,23 @@ document.addEventListener('submit',async ev=>{
   ls.set('autoPw',auto?btoa(unescape(encodeURIComponent(password))):null);
   render(); sync();
 });
+/* ✕ 를 누르면 물어볼 것들 — 글귀가 곧 물음입니다 */
+const ASK_DEL={
+  delLine:'이 자재 줄을 지울까요?',
+  delTask:'이 공정을 지울까요?',
+  monDel:'이 일정을 지울까요?',
+  payDel:'이 입금 줄을 지울까요?',
+  qDel:'이 견적 줄을 지울까요?',
+  qDelEx:'이 항목을 지울까요?',
+  revDel:'이 줄을 지울까요?',
+  clearStamp:'도장을 지울까요?'
+};
 document.addEventListener('click',async ev=>{
   const t=ev.target.closest('[data-act]'); if(!t) return;
   if(t.tagName==='A') ev.preventDefault();
   const a=t.dataset.act, e=cur();
+  /* ✕ 를 누르면 한 번 더 물어봅니다 (이미 따로 묻는 것은 여기 없습니다) */
+  if(ASK_DEL[a] && !await askConfirm({title:ASK_DEL[a],ok:'네, 지웁니다',cancel:'아니요'})) return;
   switch(a){
     case 'view': VIEW=t.dataset.v; ls.set('view',VIEW);
       if(VIEW==='home'){ HOME_NEW=false; HOME_SEL=(S.curPid&&S.projects.has(S.curPid))?S.curPid:null; }   // 아래 “현장” 탭 = 지금 현장 메뉴
@@ -6035,7 +6048,11 @@ document.addEventListener('click',async ev=>{
     case 'delEst': if(await askConfirm({title:`“${e.title||'제목 없는 견적'}” 견적을 삭제할까요?`,lines:['되돌릴 수 없습니다'],ok:'네, 삭제합니다',cancel:'아니요'})){ deleteEst(e.id); setCur([...S.estimates.keys()][0]||null); render(); } break;
     case 'seed': seedExample(); break;
     case 'addProc': ensureProc(e,t.dataset.k); saveEst(e); render(); break;
-    case 'delProc': { const p=e.processes[+t.dataset.pi]; if(!p.lines.length||confirm(`${PMAP[p.k].n} 공정을 삭제할까요?`)){ e.processes.splice(+t.dataset.pi,1); saveEst(e); render(); } break; }
+    case 'delProc': { const p=e.processes[+t.dataset.pi]; if(!p) break;
+      if(!await askConfirm({title:`${PMAP[p.k].n} 공정을 지울까요?`,
+        lines:p.lines.length?[`이 공정에 적은 자재 ${p.lines.length}줄도 함께 지워집니다`]:[],
+        ok:'네, 지웁니다',cancel:'아니요'})) break;
+      e.processes.splice(+t.dataset.pi,1); saveEst(e); render(); break; }
     case 'addBlank': { const p=e.processes[+t.dataset.pi];
       p.lines.push({id:uid(),name:'',spec:'',unit:'㎡',qty:1,matPrice:0,laborPrice:0,memo:'',vendorId:LINE_VENDOR[+t.dataset.pi]||''}); saveEst(e); render(); }
       setTimeout(()=>{ const p=e.processes[+t.dataset.pi]; document.getElementById(`p${t.dataset.pi}l${p.lines.length-1}-name`)?.focus(); },60); break;
@@ -6486,7 +6503,9 @@ document.addEventListener('click',async ev=>{
     case 'spShot': { PLAN_SPEND=t.dataset.id||''; PLAN_TASK=''; PLAN_FOLDER=''; $('#filePlan').setAttribute('accept','image/*,application/pdf'); $('#filePlan').click(); break; }
     case 'spDel': { const p=curProj(); const id=t.dataset.id;
       const sh=spShots(p,id).length;
-      if(sh && !await askConfirm({title:'이 줄을 지울까요?',lines:['붙여 둔 사진 '+sh+'장은 사진 탭으로 옮겨 둡니다 (고객에게는 그대로 안 보입니다)'],ok:'네, 지웁니다',cancel:'아니요',danger:true})) break;
+      if(!await askConfirm({title:'이 나간 돈을 지울까요?',
+        lines:sh?['붙여 둔 사진 '+sh+'장은 사진 탭으로 옮겨 둡니다 (고객에게는 그대로 안 보입니다)']:[],
+        ok:'네, 지웁니다',cancel:'아니요',danger:true})) break;
       const si=(p.spend||[]).findIndex(x=>x.id===id); if(si<0) break;
       const gone=clone(p.spend[si]);
       (p.files||[]).forEach(f=>{ if(f.spendId===id){ f.spendId=''; f.shared=false; } });
