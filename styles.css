@@ -3,7 +3,7 @@
   --accent:#2E5B4E; --accent-ink:#FFFFFF; --accent-weak:#E1EBE6; --warn:#9A6212; --warn-weak:#F7EBD6; --bad:#A23B2C; --good:#2E7A4F; --focus:#3C7A68;
   --shadow:0 1px 2px rgba(20,30,26,.06),0 4px 14px rgba(20,30,26,.05);
   --sans:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
-  --tabbar:0px;
+  --tabbar:calc(58px + env(safe-area-inset-bottom,0px));
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
@@ -30,10 +30,14 @@ img{max-width:100%}
 .brand i{display:inline-block;width:18px;height:18px;border-radius:3px;background:
   linear-gradient(90deg,transparent 45%,var(--surface) 45% 55%,transparent 55%),
   linear-gradient(0deg,transparent 45%,var(--surface) 45% 55%,transparent 55%),var(--accent)}
-.tabs{display:flex;gap:2px;background:var(--bg);padding:3px;border-radius:8px}
-.tab{border:0;background:transparent;padding:6px 12px;border-radius:6px;cursor:pointer;color:var(--muted);font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap}
-.tab svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7}
-.tab[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+/* 탭은 화면 크기와 상관없이 늘 아래쪽에 둡니다 */
+.tabs{display:flex;gap:4px;position:fixed;left:0;right:0;bottom:0;z-index:30;
+  background:var(--surface);border-top:1px solid var(--line);border-radius:0;
+  padding:4px 10px calc(4px + env(safe-area-inset-bottom,0px));justify-content:center}
+.tab{border:0;background:transparent;padding:6px 16px;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:500;
+  display:flex;flex-direction:column;align-items:center;gap:2px;white-space:nowrap;font-size:11.5px;min-width:76px}
+.tab svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}
+.tab[aria-selected="true"]{background:var(--accent-weak);color:var(--accent);box-shadow:none;font-weight:700}
 .topbar-sync{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .mini-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px;font-size:12px;
   color:var(--muted);cursor:pointer;white-space:nowrap;font:inherit;font-size:12px;line-height:1.4}
@@ -52,12 +56,9 @@ img{max-width:100%}
 
 /* phone: tabs become a bottom bar */
 @media (max-width:760px){
-  :root{--tabbar:calc(58px + env(safe-area-inset-bottom,0px))}
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;border-radius:0;background:var(--surface);border-top:1px solid var(--line);
-    padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));justify-content:space-around}
-  .tab{flex-direction:column;gap:2px;font-size:10px;padding:5px 2px;flex:1;min-width:0}
-  .tab svg{width:20px;height:20px}
-  .tab[aria-selected="true"]{box-shadow:none;color:var(--accent);background:transparent}
+  .tabs{padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));justify-content:space-around;gap:2px}
+  .tab{font-size:10px;padding:5px 2px;flex:1;min-width:0}
+  .tab[aria-selected="true"]{background:transparent}
 }
 
 .wrap{max-width:1680px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px));padding-block:18px calc(60px + var(--tabbar))}
@@ -455,11 +456,10 @@ table.t tr.is-new > td:first-child{box-shadow:inset 3px 0 0 var(--accent,#2f6f4f
 .est-wide.sum-off .est-calc{order:0}
 
 /* 저장 안 한 자재 목록 알림 */
-.pending-bar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;
+.pending-bar{position:fixed;left:12px;right:12px;bottom:calc(12px + var(--tabbar));z-index:40;
   display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;
   background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;
   box-shadow:0 -2px 18px rgba(20,30,26,.16);font-size:13px}
-@media (max-width:760px){.pending-bar{bottom:calc(66px + env(safe-area-inset-bottom))}}
 .rev-keep{background:#fffdf0;border:1px solid #e6dfae;border-radius:8px;padding:8px 10px;margin:0}
 .rev-bar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line2);z-index:3;flex-wrap:wrap;gap:8px}
 
